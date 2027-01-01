@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Load Scheduler</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111a1c);--yard:light-dark(#e3e8e7,#0b1214);--ink:light-dark(#12201f,#e9f1f0);--soft:light-dark(#4d5f5e,#a3b5b4);
+--line:light-dark(#cbd5d4,#2f4245);--top:#0c5560;--steel:light-dark(#137a89,#4fb8c6);--steelbg:light-dark(#d5ecee,#17444c);
+--wt:light-dark(#3a4546,#93a3a4);--wtink:light-dark(#fff,#111a1c);--truck:light-dark(#9aa8a8,#54676a);--deck:light-dark(#f1ead9,#2a2e29);--gear:light-dark(#b86a00,#f0aa45);--warn:light-dark(#c2141b,#ff6b66);--warnbg:light-dark(#fde4e3,#4a1517)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;display:grid;grid-template:auto minmax(0,1fr) auto/290px minmax(0,1fr)}
+header{grid-column:1/-1;background:var(--top);color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:end}
+h1{font-size:21px;line-height:1.15;margin:0;align-self:center}
+form.setup{display:flex;flex-wrap:wrap;gap:10px;flex:1}
+label{font-size:13px;font-weight:600}
+.setup label{flex:1 1 125px;max-width:230px}
+#nochart{flex-basis:100%;margin:0;font-size:14px}
+select,input{display:block;width:100%;height:40px;margin-top:3px;padding:0 8px;font-size:16px;font-family:inherit;color:#12201f;background:#fff;border:1px solid var(--truck);border-radius:6px;color-scheme:light}
+select:disabled{opacity:.6}
+:focus-visible{outline:3px solid #e8793a;outline-offset:1px}
+button{min-height:40px;padding:0 11px;font:600 15px inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--truck);border-radius:6px;cursor:pointer}
+button:hover:not(:disabled){background:var(--steelbg)}
+button:disabled{opacity:.45;cursor:default}
+.main{background:var(--steel);border-color:var(--steel);color:var(--bg)}
+.main:hover:not(:disabled){background:var(--ink)}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column}
+aside.drop{background:var(--steelbg)}
+.trayhead{padding:12px 14px 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h2{font-size:17px;margin:0}
+.trayhead p{margin:0;font-size:13px;color:var(--soft)}
+#tray{overflow:auto;flex:1;padding:0 10px 14px}
+.part{display:block;width:100%;text-align:left;padding:8px 10px;margin-bottom:6px;font-weight:400;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-color:var(--line)}
+.part svg{display:block;max-width:100%;height:auto;margin-bottom:5px;pointer-events:none}
+.part b{display:flex;justify-content:space-between;gap:8px;line-height:1.25}
+.part b span:last-child{color:var(--steel);white-space:nowrap}
+.part small{font-size:13px;color:var(--soft)}
+.empty{padding:20px 6px;color:var(--soft)}
+#work{background:var(--yard);display:flex;flex-direction:column}
+.tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line);align-items:center}
+.tools .gap{flex:1}
+.tools label{display:flex;align-items:center;gap:8px}
+input[type=range]{width:90px;margin:0;padding:0;border:0;background:none;accent-color:var(--steel)}
+#yard{overflow:auto;flex:1;padding:14px;display:grid;gap:14px;align-content:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card,480px)),1fr))}
+article{background:var(--bg);border:2px solid transparent;border-radius:8px;padding:10px 12px 12px;position:relative}
+article.active{border-color:var(--truck)}
+article.over{border-color:var(--steel);background:var(--steelbg)}
+.head{display:flex;gap:8px;align-items:center;cursor:grab;user-select:none;-webkit-user-select:none}
+.head .grip{flex:none;width:32px;padding:0;cursor:grab;touch-action:none;color:var(--soft);border-color:transparent;background:none}
+.grip svg{display:block;margin:auto;pointer-events:none}
+article.lifted{opacity:.4}
+article.before::after,article.behind::after{content:"";position:absolute;background:var(--steel);border-radius:3px;width:6px;top:0;bottom:0}
+article.before::after{left:-12px}article.behind::after{right:-12px}
+.onecol article.before::after,.onecol article.behind::after{width:auto;height:6px;left:0;right:0}
+.onecol article.before::after{top:-12px;bottom:auto}.onecol article.behind::after{bottom:-12px;top:auto}
+#ghost .tab{display:block;padding:10px 14px;border-radius:8px;background:var(--steel);color:var(--bg);font-weight:700;white-space:nowrap}
+.head h3{font-size:17px;margin:0;white-space:nowrap}
+.head select{width:auto;height:36px;margin:0;flex:0 1 175px}
+.head .kg{margin-left:auto;font-weight:700;font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.head button{min-height:36px;padding:0 10px}
+article>svg{display:block;width:100%;height:auto;margin:4px 0}
+.item{cursor:grab;touch-action:none}
+.item:focus{outline:none}
+.item.sel .hit,.item:focus-visible .hit{stroke:#e8793a;stroke-width:110}
+.item.bad .hit{stroke:var(--warn);stroke-width:110;stroke-dasharray:240 140}
+.item.moving{opacity:.85}
+.jib{--steel:light-dark(#3557b0,#8fa9f5);--steelbg:light-dark(#dde5fa,#232f58)}
+.item.near{--steel:light-dark(#c79a00,#ffd92e);--steelbg:light-dark(#ffe866,#5c4d05);--wt:light-dark(#f2c811,#ffd92e);--gear:light-dark(#f2c811,#ffd92e);--wtink:#241d00}
+.item.near .hit{stroke:light-dark(#c79a00,#ffd92e);stroke-width:90}
+.item.bad{--steel:var(--warn);--steelbg:var(--warnbg);--wt:var(--warn);--gear:var(--warn);--truck:var(--warn);--wtink:var(--bg)}
+[hidden]{display:none!important}
+svg text{font:600 400px "Avenir Next","Segoe UI",system-ui,sans-serif;pointer-events:none;user-select:none;-webkit-user-select:none}
+.bar{height:7px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--steel)}
+.heavy .bar i{background:var(--warn)}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:13px;color:var(--soft);margin-top:4px}
+.note{background:var(--warnbg);color:var(--warn);font-weight:600;font-size:14px;padding:5px 9px;border-radius:5px;margin:6px 0 0}
+.near{background:light-dark(#fff0a3,#4b3f05);color:light-dark(#4a3b00,#ffe45c)}
+.info{background:var(--steelbg);color:var(--ink);font-weight:400}
+.list{margin:8px 0 0;font-size:14px}
+footer{grid-column:1/-1;border-top:1px solid var(--line);padding:8px 16px;min-height:57px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+footer #say{flex:1 1 260px}
+#ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:9;opacity:.85;display:none}
+#ghost svg{display:block}
+body.drag,body.drag *,body.lift,body.lift *{cursor:grabbing!important}
+body.drag article{overflow:hidden}body.drag #say{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+dialog{border:0;border-radius:10px;padding:20px;width:min(420px,calc(100vw - 32px));color:var(--ink);background:var(--bg)}
+dialog::backdrop{background:#0008}
+dialog form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+dialog .wide{grid-column:1/-1}
+dialog .end{display:flex;justify-content:flex-end;gap:8px}
+#printhead{display:none}
+@media(max-width:760px){
+body{grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
+header{padding:8px 12px;gap:8px}h1{font-size:18px}.setup{gap:6px!important;flex-basis:100%!important}.setup label{flex:1 1 28%;font-size:13px}
+aside{border-right:0;border-bottom:1px solid var(--line)}.trayhead{padding:6px 12px}
+#tray{display:flex;gap:8px;overflow:auto hidden;padding:0 12px 8px}.part{flex:0 0 170px;margin:0;touch-action:pan-x}.empty{padding:6px 0}
+.tools{padding:6px 12px;flex-wrap:nowrap;overflow-x:auto}.tools>*{flex:none}.tools .gap,.tools label{display:none}#yard{padding:8px}footer{padding:6px 12px}}
+@media print{
+:root{color-scheme:light}@page{margin:10mm}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+html,body{height:auto}body{display:block}header,aside,.tools,footer,#ghost,.head button,dialog{display:none!important}
+#printhead{display:block;font-size:14px;margin-bottom:6px}#work,#yard{display:block;overflow:visible;background:none;padding:0}
+#yard{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px}article{break-inside:avoid;border:1px solid #999!important}
+.head select{border:0;appearance:none;background:none;padding:0}}
+</style>
+</head>
+<body>
+<header>
+<h1>Load Scheduler</h1>
+<form class="setup" id="setup">
+<label>Crane<select id="model"></select></label>
+<label>Boom type<select id="boom"></select></label>
+<label>Boom length<select id="boomLen"></select></label>
+<label>Jib<select id="jibLen"></select></label>
+<label>Counterweight<select id="cw"></select></label>
+<label>Carbody<select id="carbody"></select></label>
+<label>Hook block<select id="hook"></select></label>
+<p id="nochart" hidden>Kobelco gives no lifting chart for this mix of counterweight, carbody weights and boom. You can still plan the loads.</p>
+</form>
+</header>
+<aside id="side">
+<div class="trayhead"><div><h2>Parts to load</h2><p id="left"></p></div><button id="own" type="button">Add item</button></div>
+<div id="tray"></div>
+</aside>
+<div id="work">
+<div class="tools">
+<button class="main" type="button" data-add="flat">+ 45ft Flatbed</button>
+<button class="main" type="button" data-add="semi">+ Semi Lowloader</button>
+<button class="main" type="button" data-add="low">+ Lowloader</button>
+<button id="undo" type="button">Undo</button>
+<button id="redo" type="button">Redo</button>
+<button id="clear" type="button">Unload all</button>
+<span class="gap"></span>
+<label>Zoom<input id="zoom" type="range" min="340" max="1300" step="20"></label>
+<button id="save" type="button">Save file</button>
+<button id="open" type="button">Open file</button>
+<button id="print" type="button">Print</button>
+<input id="file" type="file" accept=".json,application/json" hidden>
+</div>
+<div id="printhead"></div>
+<div id="yard"></div>
+</div>
+<footer><span id="say" role="status"></span><button id="turn" type="button">Turn 90°</button><button id="back" type="button">Take off lorry</button></footer>
+<div id="ghost"></div>
+<dialog id="dlg"><h2>Add your own item</h2>
+<form id="ownform" method="dialog">
+<label class="wide">Name<input id="oname" required maxlength="60" placeholder="Mats"></label>
+<label>Length (m)<input id="oL" type="number" step="0.01" min="0.1" max="30" required></label>
+<label>Width (m)<input id="oW" type="number" step="0.01" min="0.1" max="6" required></label>
+<label>Height (m)<input id="oH" type="number" step="0.01" min="0.05" max="6" required></label>
+<label>Weight (t)<input id="okg" type="number" step="0.01" min="0.01" max="100" required></label>
+<div class="wide end"><button type="button" id="ocancel">Cancel</button><button class="main">Add to parts</button></div>
+</form></dialog>
+<script>
+const DATA = {"parts":{"CKE900G-2":{"BM":{"name":"Base machine (gantry, wire ropes) - no boom base, no crawlers","L":7700,"W":2990,"H":2960,"kg":25220,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":6280,"W":1020,"H":980,"kg":7085,"body":0,"section":false,"cw":false,"carbody":false},"CW1":{"name":"Counterweight No.1","L":3500,"W":1080,"H":1050,"kg":10540,"body":515,"section":false,"cw":true,"carbody":false},"CW2":{"name":"Counterweight No.2","L":3500,"W":1070,"H":645,"kg":9930,"body":515,"section":false,"cw":true,"carbody":false},"CW3":{"name":"Counterweight No.3","L":3500,"W":1070,"H":645,"kg":8250,"body":515,"section":false,"cw":true,"carbody":false},"CW4L":{"name":"Counterweight No.4 (L)","L":930,"W":420,"H":1050,"kg":1280,"body":0,"section":false,"cw":true,"carbody":false},"CW4R":{"name":"Counterweight No.4 (R)","L":1295,"W":420,"H":1070,"kg":1900,"body":0,"section":false,"cw":true,"carbody":false},"CBW":{"name":"Carbody weight","L":1970,"W":1535,"H":625,"kg":7200,"body":515,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base","L":5970,"W":1620,"H":1700,"kg":1210,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom tip","L":6910,"W":1510,"H":1480,"kg":1205,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Boom insert 3.0 m","L":3165,"W":1510,"H":1315,"kg":310,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Boom insert 6.1 m","L":6210,"W":1510,"H":1315,"kg":525,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Boom insert 12.2 m","L":12310,"W":1510,"H":1315,"kg":965,"body":0,"section":true,"cw":false,"carbody":false},"12.2A":{"name":"Boom insert 12.2 m (with lug)","L":12310,"W":1510,"H":1430,"kg":980,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base (lower jib)","L":4810,"W":800,"H":800,"kg":200,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib tip (upper jib)","L":5000,"W":800,"H":800,"kg":280,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3110,"W":800,"H":800,"kg":100,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6160,"W":800,"H":800,"kg":180,"body":0,"section":true,"cw":false,"carbody":false}},"CKE2500G-2":{"BM":{"name":"Base machine (gantry, mast, wire ropes) - no crawlers, no side steps, no translifter","L":12340,"W":2990,"H":3380,"kg":43980,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":8970,"W":1495,"H":1360,"kg":21640,"body":0,"section":false,"cw":false,"carbody":false},"CWA":{"name":"Counterweight (A) tray with hanger","L":6000,"W":1780,"H":910,"kg":15540,"body":385,"section":false,"cw":true,"carbody":false},"CWB":{"name":"Counterweight (B)","L":2150,"W":510,"H":1580,"kg":5390,"body":455,"section":false,"cw":true,"carbody":false},"CWC":{"name":"Counterweight (C)","L":2150,"W":510,"H":1580,"kg":5390,"body":455,"section":false,"cw":true,"carbody":false},"CBW":{"name":"Carbody weight","L":2550,"W":2470,"H":470,"kg":8500,"body":320,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base","L":7900,"W":2360,"H":2220,"kg":4690,"body":0,"section":true,"cw":false,"carbody":false},"BW":{"name":"Boom base (with winch)","L":7900,"W":2360,"H":2460,"kg":6810,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom tip","L":8370,"W":2340,"H":2455,"kg":3665,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Boom insert 3.0 m (with guy line)","L":3175,"W":2340,"H":2310,"kg":890,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Boom insert 6.1 m (with guy line)","L":6220,"W":2340,"H":2310,"kg":1440,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Boom insert 12.2 m (with guy line)","L":12320,"W":2340,"H":2310,"kg":2540,"body":0,"section":true,"cw":false,"carbody":false},"TB":{"name":"Tapered boom (long boom) - weight from CKE2500-2 sheet","L":4905,"W":2340,"H":2360,"kg":1170,"body":0,"section":true,"cw":false,"carbody":false},"3.0A":{"name":"Relay jib 3.0 m - weight from CKE2500-2 sheet","L":3170,"W":1670,"H":1690,"kg":400,"body":0,"section":true,"cw":false,"carbody":false},"L3.0":{"name":"Luffing jib insert 3.0 m","L":3160,"W":1670,"H":1690,"kg":320,"body":0,"section":true,"cw":false,"carbody":false},"L6.1":{"name":"Luffing jib insert 6.1 m","L":6210,"W":1670,"H":1690,"kg":530,"body":0,"section":true,"cw":false,"carbody":false},"L12.2":{"name":"Luffing jib insert 12.2 m","L":12305,"W":1670,"H":1690,"kg":960,"body":0,"section":true,"cw":false,"carbody":false},"LJB":{"name":"Luffing jib base","L":9320,"W":2000,"H":1860,"kg":1470,"body":0,"section":true,"cw":false,"carbody":false},"LJT":{"name":"Luffing jib tip","L":9660,"W":1680,"H":1850,"kg":1400,"body":0,"section":true,"cw":false,"carbody":false},"3.6B":{"name":"Luffing taper boom insert","L":3700,"W":2340,"H":2410,"kg":1190,"body":0,"section":true,"cw":false,"carbody":false},"LBT":{"name":"Luffing boom tip","L":3160,"W":2025,"H":1760,"kg":2085,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base (for crane)","L":4755,"W":1030,"H":865,"kg":210,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib tip (for crane)","L":5040,"W":1010,"H":840,"kg":315,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3130,"W":1010,"H":840,"kg":110,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6175,"W":1010,"H":840,"kg":190,"body":0,"section":true,"cw":false,"carbody":false}},"CKE900G-3":{"BM":{"name":"Base machine (gantry, wire ropes) - no boom base, no crawlers","L":7700,"W":2990,"H":3005,"kg":25010,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":6280,"W":1020,"H":980,"kg":7130,"body":0,"section":false,"cw":false,"carbody":false},"CW1":{"name":"Counterweight No.1","L":3500,"W":1080,"H":1050,"kg":10540,"body":515,"section":false,"cw":true,"carbody":false},"CW2":{"name":"Counterweight No.2","L":3500,"W":1070,"H":645,"kg":9930,"body":515,"section":false,"cw":true,"carbody":false},"CW3":{"name":"Counterweight No.3","L":3500,"W":1070,"H":645,"kg":8250,"body":515,"section":false,"cw":true,"carbody":false},"CW4L":{"name":"Counterweight No.4 (L)","L":930,"W":420,"H":1050,"kg":1280,"body":0,"section":false,"cw":true,"carbody":false},"CW4R":{"name":"Counterweight No.4 (R)","L":1295,"W":420,"H":1070,"kg":1900,"body":0,"section":false,"cw":true,"carbody":false},"CBW":{"name":"Carbody weight","L":1970,"W":1535,"H":625,"kg":7200,"body":515,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base","L":5970,"W":1620,"H":1700,"kg":1210,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom tip","L":6910,"W":1510,"H":1480,"kg":1205,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Boom insert 3.0 m","L":3165,"W":1510,"H":1315,"kg":310,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Boom insert 6.1 m","L":6210,"W":1510,"H":1315,"kg":525,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Boom insert 12.2 m","L":12310,"W":1510,"H":1315,"kg":965,"body":0,"section":true,"cw":false,"carbody":false},"12.2A":{"name":"Boom insert 12.2 m (with lug)","L":12310,"W":1510,"H":1430,"kg":980,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base (lower jib)","L":4810,"W":800,"H":800,"kg":200,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib tip (upper jib)","L":5000,"W":800,"H":800,"kg":280,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3110,"W":800,"H":800,"kg":100,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6160,"W":800,"H":800,"kg":180,"body":0,"section":true,"cw":false,"carbody":false}},"CKE900G-4":{"BM":{"name":"Base machine (gantry, boom drum, wire ropes) - no boom base, no crawlers, no step","L":8380,"W":2990,"H":3010,"kg":24790,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":6280,"W":1020,"H":980,"kg":7130,"body":0,"section":false,"cw":false,"carbody":false},"CW1":{"name":"Counterweight No.1","L":3500,"W":1080,"H":1050,"kg":10540,"body":515,"section":false,"cw":true,"carbody":false},"CW2":{"name":"Counterweight No.2","L":3500,"W":1070,"H":645,"kg":9930,"body":515,"section":false,"cw":true,"carbody":false},"CW3":{"name":"Counterweight No.3","L":3500,"W":1070,"H":645,"kg":8250,"body":515,"section":false,"cw":true,"carbody":false},"CW4L":{"name":"Counterweight No.4 (L)","L":930,"W":420,"H":1050,"kg":1280,"body":0,"section":false,"cw":true,"carbody":false},"CW5R":{"name":"Counterweight No.5 (R)","L":1295,"W":420,"H":1070,"kg":1900,"body":0,"section":false,"cw":true,"carbody":false},"CBW":{"name":"Carbody weight","L":1970,"W":1535,"H":625,"kg":7200,"body":515,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base","L":5970,"W":1620,"H":1700,"kg":1210,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom tip","L":6910,"W":1510,"H":1480,"kg":1205,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Boom insert 3.0 m","L":3165,"W":1510,"H":1315,"kg":310,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Boom insert 6.1 m","L":6210,"W":1510,"H":1315,"kg":525,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Boom insert 12.2 m","L":12310,"W":1510,"H":1315,"kg":965,"body":0,"section":true,"cw":false,"carbody":false},"12.2A":{"name":"Boom insert 12.2 m (with lug)","L":12310,"W":1510,"H":1430,"kg":980,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base (lower jib)","L":4810,"W":800,"H":800,"kg":200,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib tip (upper jib)","L":5000,"W":800,"H":800,"kg":280,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3110,"W":800,"H":800,"kg":100,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6160,"W":800,"H":800,"kg":180,"body":0,"section":true,"cw":false,"carbody":false}},"CKE2500G-4":{"BM":{"name":"Base machine (gantry, mast, wire ropes) - no crawlers, no side catwalk, no translifter","L":12520,"W":2990,"H":3385,"kg":44770,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":8970,"W":1495,"H":1360,"kg":22215,"body":0,"section":false,"cw":false,"carbody":false},"CWA":{"name":"Counterweight (A) with hanger","L":6000,"W":1780,"H":910,"kg":15540,"body":385,"section":false,"cw":true,"carbody":false},"CWB":{"name":"Counterweight (B)","L":2150,"W":510,"H":1580,"kg":5390,"body":455,"section":false,"cw":true,"carbody":false},"CWC":{"name":"Counterweight (C)","L":2150,"W":510,"H":1580,"kg":5390,"body":455,"section":false,"cw":true,"carbody":false},"CBW":{"name":"Carbody weight base (with link)","L":2550,"W":2470,"H":470,"kg":8270,"body":320,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base (with backstop)","L":7900,"W":2360,"H":2220,"kg":4690,"body":0,"section":true,"cw":false,"carbody":false},"BW":{"name":"Boom base (with winch)","L":7900,"W":2360,"H":2460,"kg":6810,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom tip","L":8370,"W":2340,"H":2455,"kg":3665,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Boom insert 3.0 m","L":3175,"W":2340,"H":2310,"kg":890,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Boom insert 6.1 m","L":6220,"W":2340,"H":2310,"kg":1440,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Boom insert 12.2 m","L":12320,"W":2340,"H":2310,"kg":2540,"body":0,"section":true,"cw":false,"carbody":false},"TB":{"name":"Taper boom insert (long boom)","L":4700,"W":2340,"H":2360,"kg":930,"body":0,"section":true,"cw":false,"carbody":false},"3.0A":{"name":"Special jib insert 3.0 m","L":3160,"W":1670,"H":1690,"kg":330,"body":0,"section":true,"cw":false,"carbody":false},"L3.0":{"name":"Luffing jib insert 3.0 m","L":3160,"W":1670,"H":1690,"kg":405,"body":0,"section":true,"cw":false,"carbody":false},"L6.1":{"name":"Luffing jib insert 6.1 m","L":6210,"W":1670,"H":1690,"kg":655,"body":0,"section":true,"cw":false,"carbody":false},"L12.2":{"name":"Luffing jib insert 12.2 m","L":12305,"W":1670,"H":1690,"kg":1160,"body":0,"section":true,"cw":false,"carbody":false},"LJB":{"name":"Luffing jib base","L":9320,"W":2000,"H":1860,"kg":1470,"body":0,"section":true,"cw":false,"carbody":false},"LJT":{"name":"Luffing jib tip","L":9660,"W":1680,"H":1850,"kg":1400,"body":0,"section":true,"cw":false,"carbody":false},"3.6B":{"name":"Luffing taper boom insert","L":3700,"W":2340,"H":2410,"kg":1190,"body":0,"section":true,"cw":false,"carbody":false},"LBT":{"name":"Luffing boom tip","L":3160,"W":2025,"H":1760,"kg":2085,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base (for crane)","L":4755,"W":1030,"H":865,"kg":210,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib tip (for crane)","L":5045,"W":1010,"H":840,"kg":325,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3130,"W":1010,"H":840,"kg":115,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6175,"W":1010,"H":840,"kg":190,"body":0,"section":true,"cw":false,"carbody":false}},"CKE2500-2":{"BM":{"name":"Base machine (translifter, winches, boom hoist winch, wire ropes) - no crawlers","L":12235,"W":3400,"H":3400,"kg":44900,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":8970,"W":1220,"H":1370,"kg":20700,"body":0,"section":false,"cw":false,"carbody":false},"CWA":{"name":"Counterweight A","L":4100,"W":1980,"H":910,"kg":11040,"body":0,"section":false,"cw":true,"carbody":false},"CWB":{"name":"Counterweight B","L":1200,"W":470,"H":1580,"kg":5625,"body":0,"section":false,"cw":true,"carbody":false},"CWC":{"name":"Counterweight C","L":1200,"W":470,"H":1580,"kg":5625,"body":0,"section":false,"cw":true,"carbody":false},"CBA":{"name":"Carbody weight A","L":2700,"W":2465,"H":470,"kg":6350,"body":0,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base","L":7900,"W":2360,"H":2460,"kg":4665,"body":0,"section":true,"cw":false,"carbody":false},"BW":{"name":"Boom base (with winch)","L":7900,"W":2360,"H":2460,"kg":6810,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom top","L":8370,"W":2340,"H":2450,"kg":3720,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Insert boom 3.0 m","L":3175,"W":2340,"H":2360,"kg":890,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Insert boom 6.1 m","L":6220,"W":2340,"H":2360,"kg":1440,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Insert boom 12.2 m","L":12320,"W":2340,"H":2360,"kg":2540,"body":0,"section":true,"cw":false,"carbody":false},"TB":{"name":"Tapered boom with idler sheave & link (long boom)","L":4905,"W":2340,"H":2360,"kg":1170,"body":0,"section":true,"cw":false,"carbody":false},"3.0A":{"name":"Relay jib 3.0 m","L":3170,"W":1670,"H":1690,"kg":400,"body":0,"section":true,"cw":false,"carbody":false},"L3.0":{"name":"Luffing insert jib 3.0 m","L":3160,"W":1670,"H":1690,"kg":420,"body":0,"section":true,"cw":false,"carbody":false},"L6.1":{"name":"Luffing insert jib 6.1 m","L":6210,"W":1670,"H":1690,"kg":670,"body":0,"section":true,"cw":false,"carbody":false},"L12.2":{"name":"Luffing insert jib 12.2 m","L":12310,"W":1670,"H":1690,"kg":1170,"body":0,"section":true,"cw":false,"carbody":false},"LJB":{"name":"Luffing jib base","L":9320,"W":1990,"H":1860,"kg":1470,"body":0,"section":true,"cw":false,"carbody":false},"LJT":{"name":"Luffing jib top","L":9660,"W":1680,"H":1850,"kg":1400,"body":0,"section":true,"cw":false,"carbody":false},"3.6B":{"name":"Luffing tapered boom","L":3700,"W":2340,"H":2410,"kg":1190,"body":0,"section":true,"cw":false,"carbody":false},"LBT":{"name":"Luffing boom top","L":3160,"W":2025,"H":1760,"kg":2085,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base with strut (for crane)","L":5080,"W":1040,"H":1500,"kg":510,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib top (for crane)","L":5040,"W":1010,"H":835,"kg":315,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3130,"W":1020,"H":840,"kg":110,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6175,"W":1020,"H":840,"kg":190,"body":0,"section":true,"cw":false,"carbody":false}},"CKE900G":{"BM":{"name":"Base machine (gantry, wire ropes) - no boom base, no crawlers","L":7700,"W":2990,"H":2870,"kg":24940,"body":0,"section":false,"cw":false,"carbody":false},"CR":{"name":"Crawler (side frame)","L":6280,"W":1040,"H":980,"kg":7180,"body":0,"section":false,"cw":false,"carbody":false},"CW1":{"name":"Counterweight No.1","L":3500,"W":1080,"H":1050,"kg":10540,"body":0,"section":false,"cw":true,"carbody":false},"CW2":{"name":"Counterweight No.2","L":3500,"W":1050,"H":650,"kg":9930,"body":0,"section":false,"cw":true,"carbody":false},"CW3":{"name":"Counterweight No.3","L":3500,"W":1050,"H":640,"kg":8250,"body":0,"section":false,"cw":true,"carbody":false},"CW4L":{"name":"Counterweight No.4 (L)","L":930,"W":410,"H":1050,"kg":1280,"body":0,"section":false,"cw":true,"carbody":false},"CW4R":{"name":"Counterweight No.4 (R)","L":1300,"W":410,"H":1050,"kg":1900,"body":0,"section":false,"cw":true,"carbody":false},"CBW":{"name":"Carbody weight","L":1900,"W":1790,"H":590,"kg":7200,"body":0,"section":false,"cw":false,"carbody":true},"B":{"name":"Boom base","L":5970,"W":1490,"H":1700,"kg":1120,"body":0,"section":true,"cw":false,"carbody":false},"T":{"name":"Boom tip","L":6910,"W":1510,"H":1480,"kg":1220,"body":0,"section":true,"cw":false,"carbody":false},"3.0":{"name":"Boom insert 3.0 m","L":3160,"W":1490,"H":1320,"kg":300,"body":0,"section":true,"cw":false,"carbody":false},"6.1":{"name":"Boom insert 6.1 m","L":6210,"W":1490,"H":1320,"kg":510,"body":0,"section":true,"cw":false,"carbody":false},"12.2":{"name":"Boom insert 12.2 m","L":12310,"W":1490,"H":1320,"kg":950,"body":0,"section":true,"cw":false,"carbody":false},"12.2A":{"name":"Boom insert 12.2 m (with lug)","L":12310,"W":1490,"H":1320,"kg":1220,"body":0,"section":true,"cw":false,"carbody":false},"JB":{"name":"Fixed jib base (lower jib)","L":4810,"W":800,"H":800,"kg":200,"body":0,"section":true,"cw":false,"carbody":false},"JT":{"name":"Fixed jib tip (upper jib)","L":5000,"W":800,"H":800,"kg":180,"body":0,"section":true,"cw":false,"carbody":false},"J3.0":{"name":"Fixed jib insert 3.0 m","L":3110,"W":800,"H":800,"kg":100,"body":0,"section":true,"cw":false,"carbody":false},"J6.1":{"name":"Fixed jib insert 6.1 m","L":6160,"W":800,"H":800,"kg":180,"body":0,"section":true,"cw":false,"carbody":false}}},"configs":{"CKE900G-2":{"Crane boom":{"12.2":{"id":"900G2-001","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["T",1]]},"15.2":{"id":"900G2-002","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["T",1]]},"18.3":{"id":"900G2-004","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["T",1]]},"21.3":{"id":"900G2-005","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"24.4":{"id":"900G2-007","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2A",1],["T",1]]},"27.4":{"id":"900G2-010","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2A",1],["T",1]]},"30.5":{"id":"900G2-013","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2A",1],["T",1]]},"33.5":{"id":"900G2-014","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2A",1],["T",1]]},"36.6":{"id":"900G2-016","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2",1],["12.2A",1],["T",1]]},"39.6":{"id":"900G2-019","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2",1],["12.2A",1],["T",1]]},"42.7":{"id":"900G2-022","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"45.7":{"id":"900G2-023","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"48.8":{"id":"900G2-026","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2",2],["12.2A",1],["T",1]]},"51.8":{"id":"900G2-028","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2",2],["12.2A",1],["T",1]]},"54.9":{"id":"900G2-031","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"57.9":{"id":"900G2-032","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"61":{"id":"900G2-033","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",2],["6.1",1],["12.2",2],["12.2A",1],["T",1]]}},"Fixed jib":{"9.1":{"id":"900G2-034","codes":[["JB",1],["JT",1]]},"12.2":{"id":"900G2-035","codes":[["JB",1],["J3.0",1],["JT",1]]},"15.2":{"id":"900G2-036","codes":[["JB",1],["J6.1",1],["JT",1]]},"18.3":{"id":"900G2-037","codes":[["JB",1],["J6.1",1],["J3.0",1],["JT",1]]}}},"CKE2500G-2":{"Crane boom":{"15.2":{"id":"2500G2-001","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["T",1]]},"18.3":{"id":"2500G2-002","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["T",1]]},"21.3":{"id":"2500G2-004","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["T",1]]},"24.4":{"id":"2500G2-005","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"27.4":{"id":"2500G2-008","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",1],["T",1]]},"30.5":{"id":"2500G2-010","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",1],["T",1]]},"33.5":{"id":"2500G2-013","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",1],["T",1]]},"36.6":{"id":"2500G2-014","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["T",1]]},"39.6":{"id":"2500G2-017","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",2],["T",1]]},"42.7":{"id":"2500G2-019","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",2],["T",1]]},"45.7":{"id":"2500G2-022","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",2],["T",1]]},"48.8":{"id":"2500G2-023","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["T",1]]},"51.8":{"id":"2500G2-026","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",3],["T",1]]},"54.9":{"id":"2500G2-028","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",3],["T",1]]},"57.9":{"id":"2500G2-031","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",3],["T",1]]},"61":{"id":"2500G2-032","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["T",1]]},"64":{"id":"2500G2-035","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["T",1]]},"67.1":{"id":"2500G2-037","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",4],["T",1]]},"70.1":{"id":"2500G2-040","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",4],["T",1]]},"73.2":{"id":"2500G2-041","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",4],["T",1]]},"76.2":{"id":"2500G2-044","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",5],["T",1]]},"79.2":{"id":"2500G2-046","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",5],["T",1]]},"82.3":{"id":"2500G2-049","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",5],["T",1]]},"85.3":{"id":"2500G2-050","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",5],["T",1]]},"88.4":{"id":"2500G2-052","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",2],["12.2",5],["T",1]]},"91.4":{"id":"2500G2-053","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",2],["12.2",5],["T",1]]}},"Long boom":{"64":{"id":"2500G2-055","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"67.1":{"id":"2500G2-057","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"70.1":{"id":"2500G2-058","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"73.2":{"id":"2500G2-061","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["LJT",1]]},"76.2":{"id":"2500G2-064","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["LJT",1]]},"79.2":{"id":"2500G2-067","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L6.1",1],["LJT",1]]},"82.3":{"id":"2500G2-070","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["L6.1",1],["LJT",1]]},"85.3":{"id":"2500G2-073","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L12.2",1],["LJT",1]]},"88.4":{"id":"2500G2-076","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["L12.2",1],["LJT",1]]},"91.4":{"id":"2500G2-079","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L6.1",1],["L12.2",1],["LJT",1]]}},"Fixed jib":{"12.2":{"id":"2500G2-080","codes":[["JB",1],["J3.0",1],["JT",1]]},"18.3":{"id":"2500G2-081","codes":[["JB",1],["J3.0",1],["J6.1",1],["JT",1]]},"24.4":{"id":"2500G2-082","codes":[["JB",1],["J3.0",1],["J6.1",2],["JT",1]]},"30.5":{"id":"2500G2-083","codes":[["JB",1],["J3.0",1],["J6.1",3],["JT",1]]}},"Luffing boom (for luffing jib)":{"21.3":{"id":"2500G2-084","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["3.6B",1],["LBT",1]]},"24.4":{"id":"2500G2-087","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",1],["3.6B",1],["LBT",1]]},"27.4":{"id":"2500G2-089","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["12.2",1],["3.6B",1],["LBT",1]]},"30.5":{"id":"2500G2-092","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"33.5":{"id":"2500G2-093","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"36.6":{"id":"2500G2-096","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",2],["3.6B",1],["LBT",1]]},"39.6":{"id":"2500G2-098","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["12.2",2],["3.6B",1],["LBT",1]]},"42.7":{"id":"2500G2-101","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"45.7":{"id":"2500G2-102","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"48.8":{"id":"2500G2-105","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",3],["3.6B",1],["LBT",1]]},"51.8":{"id":"2500G2-107","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["12.2",3],["3.6B",1],["LBT",1]]},"54.9":{"id":"2500G2-109","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"57.9":{"id":"2500G2-111","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"61":{"id":"2500G2-114","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",4],["3.6B",1],["LBT",1]]}},"Luffing boom (for crane)":{"15.2":{"id":"2500G2-115","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["3.6B",1],["LBT",1]]},"18.3":{"id":"2500G2-117","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["3.6B",1],["LBT",1]]},"21.3":{"id":"2500G2-118","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["3.6B",1],["LBT",1]]},"24.4":{"id":"2500G2-121","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",1],["3.6B",1],["LBT",1]]},"27.4":{"id":"2500G2-123","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",1],["3.6B",1],["LBT",1]]},"30.5":{"id":"2500G2-126","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"33.5":{"id":"2500G2-127","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"36.6":{"id":"2500G2-130","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",2],["3.6B",1],["LBT",1]]},"39.6":{"id":"2500G2-132","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",2],["3.6B",1],["LBT",1]]},"42.7":{"id":"2500G2-135","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"45.7":{"id":"2500G2-136","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"48.8":{"id":"2500G2-139","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",3],["3.6B",1],["LBT",1]]},"51.8":{"id":"2500G2-141","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",3],["3.6B",1],["LBT",1]]},"54.9":{"id":"2500G2-143","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"57.9":{"id":"2500G2-145","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"61":{"id":"2500G2-148","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["3.6B",1],["LBT",1]]}},"Luffing jib":{"21.3":{"id":"2500G2-149","codes":[["LJB",1],["3.0A",1],["LJT",1]]},"24.4":{"id":"2500G2-150","codes":[["LJB",1],["3.0A",1],["L3.0",1],["LJT",1]]},"27.4":{"id":"2500G2-152","codes":[["LJB",1],["3.0A",1],["L6.1",1],["LJT",1]]},"30.5":{"id":"2500G2-153","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L6.1",1],["LJT",1]]},"33.5":{"id":"2500G2-156","codes":[["LJB",1],["3.0A",1],["L12.2",1],["LJT",1]]},"36.6":{"id":"2500G2-158","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L12.2",1],["LJT",1]]},"39.6":{"id":"2500G2-160","codes":[["LJB",1],["3.0A",1],["L6.1",1],["L12.2",1],["LJT",1]]},"42.7":{"id":"2500G2-162","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L6.1",1],["L12.2",1],["LJT",1]]},"45.7":{"id":"2500G2-165","codes":[["LJB",1],["3.0A",1],["L12.2",2],["LJT",1]]},"48.8":{"id":"2500G2-167","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L12.2",2],["LJT",1]]},"51.8":{"id":"2500G2-169","codes":[["LJB",1],["3.0A",1],["L12.2",2],["L6.1",1],["LJT",1]]},"54.9":{"id":"2500G2-170","codes":[["LJB",1],["3.0A",1],["L12.2",2],["L3.0",1],["L6.1",1],["LJT",1]]},"57.9":{"id":"2500G2-172","codes":[["LJB",1],["3.0A",1],["L6.1",2],["L12.2",2],["LJT",1]]},"61":{"id":"2500G2-173","codes":[["LJB",1],["3.0A",1],["L6.1",2],["L12.2",2],["L3.0",1],["LJT",1]]}}},"CKE900G-3":{"Crane boom":{"12.2":{"id":"900G3-001","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["T",1]]},"15.2":{"id":"900G3-002","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["T",1]]},"18.3":{"id":"900G3-004","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["T",1]]},"21.3":{"id":"900G3-005","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"24.4":{"id":"900G3-007","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2A",1],["T",1]]},"27.4":{"id":"900G3-010","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2A",1],["T",1]]},"30.5":{"id":"900G3-013","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2A",1],["T",1]]},"33.5":{"id":"900G3-014","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2A",1],["T",1]]},"36.6":{"id":"900G3-016","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2",1],["12.2A",1],["T",1]]},"39.6":{"id":"900G3-019","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2",1],["12.2A",1],["T",1]]},"42.7":{"id":"900G3-022","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"45.7":{"id":"900G3-023","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"48.8":{"id":"900G3-026","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2",2],["12.2A",1],["T",1]]},"51.8":{"id":"900G3-028","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2",2],["12.2A",1],["T",1]]},"54.9":{"id":"900G3-031","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"57.9":{"id":"900G3-032","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"61":{"id":"900G3-033","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",2],["6.1",1],["12.2",2],["12.2A",1],["T",1]]}},"Fixed jib":{"9.1":{"id":"900G3-034","codes":[["JB",1],["JT",1]]},"12.2":{"id":"900G3-035","codes":[["JB",1],["J3.0",1],["JT",1]]},"15.2":{"id":"900G3-036","codes":[["JB",1],["J6.1",1],["JT",1]]},"18.3":{"id":"900G3-037","codes":[["JB",1],["J6.1",1],["J3.0",1],["JT",1]]}}},"CKE900G-4":{"Crane boom":{"12.2":{"id":"900G4-001","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["T",1]]},"15.2":{"id":"900G4-002","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["T",1]]},"18.3":{"id":"900G4-004","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["6.1",1],["T",1]]},"21.3":{"id":"900G4-005","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"24.4":{"id":"900G4-007","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["12.2A",1],["T",1]]},"27.4":{"id":"900G4-010","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["12.2A",1],["T",1]]},"30.5":{"id":"900G4-013","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["6.1",1],["12.2A",1],["T",1]]},"33.5":{"id":"900G4-014","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2A",1],["T",1]]},"36.6":{"id":"900G4-016","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["12.2",1],["12.2A",1],["T",1]]},"39.6":{"id":"900G4-019","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["12.2",1],["12.2A",1],["T",1]]},"42.7":{"id":"900G4-022","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"45.7":{"id":"900G4-023","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"48.8":{"id":"900G4-026","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["12.2",2],["12.2A",1],["T",1]]},"51.8":{"id":"900G4-028","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["12.2",2],["12.2A",1],["T",1]]},"54.9":{"id":"900G4-031","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"57.9":{"id":"900G4-032","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"61":{"id":"900G4-033","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW5R",1],["CBW",2],["B",1],["3.0",2],["6.1",1],["12.2",2],["12.2A",1],["T",1]]}},"Fixed jib":{"9.1":{"id":"900G4-034","codes":[["JB",1],["JT",1]]},"12.2":{"id":"900G4-035","codes":[["JB",1],["J3.0",1],["JT",1]]},"15.2":{"id":"900G4-036","codes":[["JB",1],["J6.1",1],["JT",1]]},"18.3":{"id":"900G4-037","codes":[["JB",1],["J6.1",1],["J3.0",1],["JT",1]]}}},"CKE2500G-4":{"Crane boom":{"15.2":{"id":"2500G4-001","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["T",1]]},"18.3":{"id":"2500G4-002","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["T",1]]},"21.3":{"id":"2500G4-004","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["T",1]]},"24.4":{"id":"2500G4-005","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"27.4":{"id":"2500G4-008","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",1],["T",1]]},"30.5":{"id":"2500G4-010","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",1],["T",1]]},"33.5":{"id":"2500G4-013","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",1],["T",1]]},"36.6":{"id":"2500G4-014","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["T",1]]},"39.6":{"id":"2500G4-017","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",2],["T",1]]},"42.7":{"id":"2500G4-019","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",2],["T",1]]},"45.7":{"id":"2500G4-022","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",2],["T",1]]},"48.8":{"id":"2500G4-023","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["T",1]]},"51.8":{"id":"2500G4-026","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",3],["T",1]]},"54.9":{"id":"2500G4-028","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",3],["T",1]]},"57.9":{"id":"2500G4-031","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",3],["T",1]]},"61":{"id":"2500G4-032","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["T",1]]},"64":{"id":"2500G4-035","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["T",1]]},"67.1":{"id":"2500G4-037","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",4],["T",1]]},"70.1":{"id":"2500G4-040","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",4],["T",1]]},"73.2":{"id":"2500G4-041","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",4],["T",1]]},"76.2":{"id":"2500G4-044","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",5],["T",1]]},"79.2":{"id":"2500G4-046","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",5],["T",1]]},"82.3":{"id":"2500G4-049","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",5],["T",1]]},"85.3":{"id":"2500G4-050","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",5],["T",1]]},"88.4":{"id":"2500G4-052","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",2],["12.2",5],["T",1]]},"91.4":{"id":"2500G4-053","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",2],["12.2",5],["T",1]]}},"Long boom":{"64":{"id":"2500G4-055","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"67.1":{"id":"2500G4-057","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"70.1":{"id":"2500G4-058","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"73.2":{"id":"2500G4-061","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["LJT",1]]},"76.2":{"id":"2500G4-064","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["LJT",1]]},"79.2":{"id":"2500G4-067","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L6.1",1],["LJT",1]]},"82.3":{"id":"2500G4-070","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["L6.1",1],["LJT",1]]},"85.3":{"id":"2500G4-073","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L12.2",1],["LJT",1]]},"88.4":{"id":"2500G4-076","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["L12.2",1],["LJT",1]]},"91.4":{"id":"2500G4-079","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L6.1",1],["L12.2",1],["LJT",1]]}},"Fixed jib":{"12.2":{"id":"2500G4-080","codes":[["JB",1],["J3.0",1],["JT",1]]},"18.3":{"id":"2500G4-081","codes":[["JB",1],["J3.0",1],["J6.1",1],["JT",1]]},"24.4":{"id":"2500G4-082","codes":[["JB",1],["J3.0",1],["J6.1",2],["JT",1]]},"30.5":{"id":"2500G4-083","codes":[["JB",1],["J3.0",1],["J6.1",3],["JT",1]]}},"Luffing boom (for luffing jib)":{"21.3":{"id":"2500G4-084","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["3.6B",1],["LBT",1]]},"24.4":{"id":"2500G4-087","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",1],["3.6B",1],["LBT",1]]},"27.4":{"id":"2500G4-089","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["12.2",1],["3.6B",1],["LBT",1]]},"30.5":{"id":"2500G4-092","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"33.5":{"id":"2500G4-093","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"36.6":{"id":"2500G4-096","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",2],["3.6B",1],["LBT",1]]},"39.6":{"id":"2500G4-098","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["12.2",2],["3.6B",1],["LBT",1]]},"42.7":{"id":"2500G4-101","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"45.7":{"id":"2500G4-102","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"48.8":{"id":"2500G4-105","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",3],["3.6B",1],["LBT",1]]},"51.8":{"id":"2500G4-107","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["12.2",3],["3.6B",1],["LBT",1]]},"54.9":{"id":"2500G4-109","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"57.9":{"id":"2500G4-111","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["3.0",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"61":{"id":"2500G4-114","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["BW",1],["12.2",4],["3.6B",1],["LBT",1]]}},"Luffing boom (for crane)":{"15.2":{"id":"2500G4-115","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["3.6B",1],["LBT",1]]},"18.3":{"id":"2500G4-117","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["3.6B",1],["LBT",1]]},"21.3":{"id":"2500G4-118","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["3.6B",1],["LBT",1]]},"24.4":{"id":"2500G4-121","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",1],["3.6B",1],["LBT",1]]},"27.4":{"id":"2500G4-123","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",1],["3.6B",1],["LBT",1]]},"30.5":{"id":"2500G4-126","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"33.5":{"id":"2500G4-127","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"36.6":{"id":"2500G4-130","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",2],["3.6B",1],["LBT",1]]},"39.6":{"id":"2500G4-132","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",2],["3.6B",1],["LBT",1]]},"42.7":{"id":"2500G4-135","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"45.7":{"id":"2500G4-136","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"48.8":{"id":"2500G4-139","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",3],["3.6B",1],["LBT",1]]},"51.8":{"id":"2500G4-141","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["12.2",3],["3.6B",1],["LBT",1]]},"54.9":{"id":"2500G4-143","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"57.9":{"id":"2500G4-145","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"61":{"id":"2500G4-148","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBW",2],["B",1],["12.2",4],["3.6B",1],["LBT",1]]}},"Luffing jib":{"21.3":{"id":"2500G4-149","codes":[["LJB",1],["3.0A",1],["LJT",1]]},"24.4":{"id":"2500G4-150","codes":[["LJB",1],["3.0A",1],["L3.0",1],["LJT",1]]},"27.4":{"id":"2500G4-152","codes":[["LJB",1],["3.0A",1],["L6.1",1],["LJT",1]]},"30.5":{"id":"2500G4-153","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L6.1",1],["LJT",1]]},"33.5":{"id":"2500G4-156","codes":[["LJB",1],["3.0A",1],["L12.2",1],["LJT",1]]},"36.6":{"id":"2500G4-158","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L12.2",1],["LJT",1]]},"39.6":{"id":"2500G4-160","codes":[["LJB",1],["3.0A",1],["L6.1",1],["L12.2",1],["LJT",1]]},"42.7":{"id":"2500G4-162","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L6.1",1],["L12.2",1],["LJT",1]]},"45.7":{"id":"2500G4-165","codes":[["LJB",1],["3.0A",1],["L12.2",2],["LJT",1]]},"48.8":{"id":"2500G4-167","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L12.2",2],["LJT",1]]},"51.8":{"id":"2500G4-169","codes":[["LJB",1],["3.0A",1],["L12.2",2],["L6.1",1],["LJT",1]]},"54.9":{"id":"2500G4-170","codes":[["LJB",1],["3.0A",1],["L12.2",2],["L3.0",1],["L6.1",1],["LJT",1]]},"57.9":{"id":"2500G4-172","codes":[["LJB",1],["3.0A",1],["L6.1",2],["L12.2",2],["LJT",1]]},"61":{"id":"2500G4-173","codes":[["LJB",1],["3.0A",1],["L6.1",2],["L12.2",2],["L3.0",1],["LJT",1]]}}},"CKE2500-2":{"Crane boom":{"15.2":{"id":"25002-001","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["T",1]]},"18.3":{"id":"25002-002","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["T",1]]},"21.3":{"id":"25002-004","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["T",1]]},"24.4":{"id":"25002-005","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"27.4":{"id":"25002-008","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",1],["T",1]]},"30.5":{"id":"25002-010","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",1],["T",1]]},"33.5":{"id":"25002-013","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",1],["T",1]]},"36.6":{"id":"25002-014","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["T",1]]},"39.6":{"id":"25002-017","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",2],["T",1]]},"42.7":{"id":"25002-019","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",2],["T",1]]},"45.7":{"id":"25002-022","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",2],["T",1]]},"48.8":{"id":"25002-023","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["T",1]]},"51.8":{"id":"25002-026","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",3],["T",1]]},"54.9":{"id":"25002-028","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",3],["T",1]]},"57.9":{"id":"25002-031","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",3],["T",1]]},"61":{"id":"25002-032","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["T",1]]},"64":{"id":"25002-035","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["T",1]]},"67.1":{"id":"25002-037","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",4],["T",1]]},"70.1":{"id":"25002-040","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",4],["T",1]]},"73.2":{"id":"25002-041","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",4],["T",1]]},"76.2":{"id":"25002-044","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",5],["T",1]]},"79.2":{"id":"25002-046","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",5],["T",1]]},"82.3":{"id":"25002-049","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",5],["T",1]]},"85.3":{"id":"25002-050","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",5],["T",1]]},"88.4":{"id":"25002-052","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",2],["12.2",5],["T",1]]},"91.4":{"id":"25002-053","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",2],["12.2",5],["T",1]]}},"Long boom":{"64":{"id":"25002-055","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"67.1":{"id":"25002-056","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"70.1":{"id":"25002-057","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["TB",1],["3.0A",1],["LJT",1]]},"73.2":{"id":"25002-060","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["LJT",1]]},"76.2":{"id":"25002-063","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["LJT",1]]},"79.3":{"id":"25002-066","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L6.1",1],["LJT",1]]},"82.3":{"id":"25002-069","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["L6.1",1],["LJT",1]]},"85.3":{"id":"25002-072","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L12.2",1],["LJT",1]]},"88.4":{"id":"25002-075","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L3.0",1],["L12.2",1],["LJT",1]]},"91.4":{"id":"25002-078","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["TB",1],["3.0A",1],["L6.1",1],["L12.2",1],["LJT",1]]}},"Fixed jib":{"12.2":{"id":"25002-079","codes":[["JB",1],["J3.0",1],["JT",1]]},"18.3":{"id":"25002-080","codes":[["JB",1],["J3.0",1],["J6.1",1],["JT",1]]},"24.4":{"id":"25002-081","codes":[["JB",1],["J3.0",1],["J6.1",2],["JT",1]]},"30.5":{"id":"25002-082","codes":[["JB",1],["J3.0",1],["J6.1",3],["JT",1]]}},"Luffing boom (for luffing jib)":{"21.3":{"id":"25002-083","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["6.1",1],["3.6B",1],["LBT",1]]},"24.4":{"id":"25002-086","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["12.2",1],["3.6B",1],["LBT",1]]},"27.4":{"id":"25002-088","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["12.2",1],["3.6B",1],["LBT",1]]},"30.5":{"id":"25002-091","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"33.5":{"id":"25002-092","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"36.6":{"id":"25002-095","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["12.2",2],["3.6B",1],["LBT",1]]},"39.6":{"id":"25002-097","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["12.2",2],["3.6B",1],["LBT",1]]},"42.7":{"id":"25002-100","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"45.7":{"id":"25002-101","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"48.8":{"id":"25002-104","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["12.2",3],["3.6B",1],["LBT",1]]},"51.8":{"id":"25002-106","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["12.2",3],["3.6B",1],["LBT",1]]},"54.9":{"id":"25002-108","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"57.9":{"id":"25002-110","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["3.0",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"61":{"id":"25002-112","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["BW",1],["6.1",2],["12.2",3],["3.6B",1],["LBT",1]]}},"Luffing boom (for crane)":{"15.2":{"id":"25002-113","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["3.6B",1],["LBT",1]]},"18.3":{"id":"25002-115","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["3.6B",1],["LBT",1]]},"21.3":{"id":"25002-116","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["3.6B",1],["LBT",1]]},"24.4":{"id":"25002-119","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",1],["3.6B",1],["LBT",1]]},"27.4":{"id":"25002-121","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",1],["3.6B",1],["LBT",1]]},"30.5":{"id":"25002-124","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"33.5":{"id":"25002-125","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["3.6B",1],["LBT",1]]},"36.6":{"id":"25002-128","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",2],["3.6B",1],["LBT",1]]},"39.6":{"id":"25002-130","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",2],["3.6B",1],["LBT",1]]},"42.7":{"id":"25002-133","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"45.7":{"id":"25002-134","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["3.6B",1],["LBT",1]]},"48.8":{"id":"25002-137","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",3],["3.6B",1],["LBT",1]]},"51.8":{"id":"25002-139","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["12.2",3],["3.6B",1],["LBT",1]]},"54.9":{"id":"25002-141","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"57.9":{"id":"25002-143","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["3.0",1],["6.1",1],["12.2",3],["3.6B",1],["LBT",1]]},"61":{"id":"25002-146","codes":[["BM",1],["CR",2],["CWA",1],["CWB",8],["CWC",8],["CBA",2],["B",1],["12.2",4],["3.6B",1],["LBT",1]]}},"Luffing jib":{"21.3":{"id":"25002-147","codes":[["LJB",1],["3.0A",1],["LJT",1]]},"24.4":{"id":"25002-148","codes":[["LJB",1],["3.0A",1],["L3.0",1],["LJT",1]]},"27.4":{"id":"25002-150","codes":[["LJB",1],["3.0A",1],["L6.1",1],["LJT",1]]},"30.5":{"id":"25002-151","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L6.1",1],["LJT",1]]},"33.5":{"id":"25002-154","codes":[["LJB",1],["3.0A",1],["L12.2",1],["LJT",1]]},"36.6":{"id":"25002-156","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L12.2",1],["LJT",1]]},"39.6":{"id":"25002-158","codes":[["LJB",1],["3.0A",1],["L6.1",1],["L12.2",1],["LJT",1]]},"42.7":{"id":"25002-160","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L6.1",1],["L12.2",1],["LJT",1]]},"45.7":{"id":"25002-163","codes":[["LJB",1],["3.0A",1],["L12.2",2],["LJT",1]]},"48.8":{"id":"25002-165","codes":[["LJB",1],["3.0A",1],["L3.0",1],["L12.2",2],["LJT",1]]},"51.8":{"id":"25002-167","codes":[["LJB",1],["3.0A",1],["L12.2",2],["L6.1",1],["LJT",1]]},"54.9":{"id":"25002-168","codes":[["LJB",1],["3.0A",1],["L12.2",2],["L3.0",1],["L6.1",1],["LJT",1]]},"57.9":{"id":"25002-170","codes":[["LJB",1],["3.0A",1],["L6.1",2],["L12.2",2],["LJT",1]]},"61":{"id":"25002-171","codes":[["LJB",1],["3.0A",1],["L6.1",2],["L12.2",2],["L3.0",1],["LJT",1]]}}},"CKE900G":{"Crane boom":{"12.2":{"id":"900G-001","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["T",1]]},"15.2":{"id":"900G-002","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["T",1]]},"18.3":{"id":"900G-004","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["T",1]]},"21.3":{"id":"900G-005","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["T",1]]},"24.4":{"id":"900G-007","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2A",1],["T",1]]},"27.4":{"id":"900G-010","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2A",1],["T",1]]},"30.5":{"id":"900G-013","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2A",1],["T",1]]},"33.5":{"id":"900G-014","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2A",1],["T",1]]},"36.6":{"id":"900G-016","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2",1],["12.2A",1],["T",1]]},"39.6":{"id":"900G-019","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2",1],["12.2A",1],["T",1]]},"42.7":{"id":"900G-022","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"45.7":{"id":"900G-023","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",1],["12.2A",1],["T",1]]},"48.8":{"id":"900G-026","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["12.2",2],["12.2A",1],["T",1]]},"51.8":{"id":"900G-028","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["12.2",2],["12.2A",1],["T",1]]},"54.9":{"id":"900G-031","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"57.9":{"id":"900G-032","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",1],["6.1",1],["12.2",2],["12.2A",1],["T",1]]},"61":{"id":"900G-033","codes":[["BM",1],["CR",2],["CW1",1],["CW2",1],["CW3",1],["CW4L",1],["CW4R",1],["CBW",2],["B",1],["3.0",2],["6.1",1],["12.2",2],["12.2A",1],["T",1]]}},"Fixed jib":{"9.1":{"id":"900G-034","codes":[["JB",1],["JT",1]]},"12.2":{"id":"900G-035","codes":[["JB",1],["J3.0",1],["JT",1]]},"15.2":{"id":"900G-036","codes":[["JB",1],["J6.1",1],["JT",1]]},"18.3":{"id":"900G-037","codes":[["JB",1],["J6.1",1],["J3.0",1],["JT",1]]}}}},"jibRange":{"CKE900G-2":[24.4,51.8],"CKE2500G-2":[27.4,76.2],"CKE900G-3":[24.4,51.8],"CKE900G-4":[24.4,51.8],"CKE2500G-4":[27.4,76.2],"CKE2500-2":[27.4,76.2],"CKE900G":[24.4,51.8]},"hooks":{"CKE900G-2":{"Ball":[357,357,1065,300],"35 t":[700,400,1580,700],"50 t":[700,435,1700,850],"70 t":[700,390,1820,900],"90 t":[700,510,1870,1300]},"CKE2500G-2":{"Ball":[380,380,1200,450],"35 t":[700,365,1575,900],"70 t":[700,385,1825,1200],"100 t":[700,555,2025,1800],"150 t":[715,700,2665,2300],"250 t":[1615,720,2310,4200]},"CKE900G-3":{"Ball":[375,375,1070,300],"35 t":[700,400,1580,700],"50 t":[700,435,1700,850],"70 t":[700,390,1820,900],"90 t":[700,490,1870,1300]},"CKE900G-4":{"Ball":[375,375,1030,300],"35 t":[700,400,1575,700],"50 t":[700,465,1705,860],"70 t":[700,515,1820,900],"90 t":[700,515,1870,1300]},"CKE900G":{"Ball":[357,357,1065,300],"35 t":[700,400,1580,700],"50 t":[700,435,1700,850],"70 t":[700,390,1820,900],"90 t":[700,510,1870,1300]},"CKE2500G-4":{"Ball":[370,370,1240,460],"35 t":[700,460,1575,900],"70 t":[700,470,1855,1200],"100 t":[700,555,2025,1800],"150 t":[715,700,2670,2300],"250 t":[1620,720,2310,4150]},"CKE2500-2":{"Ball":[380,380,1200,450],"35 t":[700,365,1575,900],"70 t":[700,380,1825,1200],"150 t":[715,700,2250,2300],"250 t":[1620,720,2310,4200]}},"reduced":{"CKE2500G-2":{"68.8":[{"CWA":1,"CWB":5,"CWC":5},[15.2,76.2]],"47.3":[{"CWA":1,"CWB":3,"CWC":3},[18.3,33.5]]},"CKE900G-2":{"20.5":[{"CW1":1,"CW2":1},[12.2,57.9]]},"CKE900G-3":{"20.5":[{"CW1":1,"CW2":1},[12.2,57.9]]},"CKE900G-4":{"20.5":[{"CW1":1,"CW2":1},[12.2,57.9]]},"CKE900G":{"20.5":[{"CW1":1,"CW2":1},[12.2,57.9]]}},"fullCw":{"CKE2500G-2":"90.4","CKE2500-2":"90","CKE900G-2":"31.9","CKE900G-3":"31.9","CKE900G-4":"31.9","CKE900G":"31.9"},"withCarbody":{"CKE2500G-2":{"CWB":1,"CWC":1},"CKE2500G-4":{"CWB":1,"CWC":1},"CKE2500-2":{"CWB":1,"CWC":1}},"trailers":{"flat":["45ft Flatbed",13600,2900,26000,false],"semi":["Semi Lowloader",13600,3000,null,true],"low":["Lowloader",13600,3000,null,true]},"semiUnits":{"CKE900G-2":[12090,3500,3350,41350],"CKE900G-3":[12090,3500,3395,41350],"CKE900G-4":[12095,3500,3400,41280],"CKE900G":[12090,3500,3350,41360]},"luffer":["Luffer assembly (luffing boom tip + front & rear struts + luffing jib base)",12300,1670,3160,6730],"limits":{"deckWidth":2900,"flatbedMax":26000,"height":3000,"maxStack":2,"levelTol":50},"models":["CKE900G-2","CKE2500G-2","CKE2500-2","CKE2500G-4","CKE900G","CKE900G-3","CKE900G-4"]};
+
+// Parts, stacking and loading checks for the workspace. No screen code in here.
+// The numbers in DATA come from load_scheduler.py and the workbook, through build_web_app.py.
+const LIM = DATA.limits;
+const sum = (a, f = x => x) => a.reduce((t, x) => t + f(x), 0);
+const trailer = l => { const [name, len, width, max, estimate] = DATA.trailers[l.type]; return { name, len, width, max, estimate }; };
+const deckLen = l => trailer(l).len, deckWidth = l => trailer(l).width;
+
+// Overhang that needs nothing extra under the UK Construction and Use rules (see PROJECT_NOTES.md): up to 1 m off the back,
+// up to 305 mm over either side, and no more than 2.9 m wide in total. reach: how far a part can be dragged past the deck.
+const OVER = { rear: 1000, side: 305, width: 2900, reachRear: 1300, reachSide: 400 };
+const hold = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const holdX = (l, a, x) => hold(x, 0, Math.max(0, deckLen(l) + OVER.reachRear - a));
+const holdY = (l, it, b, y) => { const room = deckWidth(l) - b, reach = it.kind === "machine" ? 0 : OVER.reachSide; return room < 0 ? room / 2 : hold(y, -reach, room + reach); };
+const inDistance = mm => mm < 1000 ? `${Math.round(mm)} mm` : `${(mm / 1000).toFixed(2)} m`;
+
+// Every part for a set-up. Keys stay the same for the same part, so saved plans can find them again.
+function buildItems(job, custom = []) {
+  const parts = DATA.parts[job.model], configs = DATA.configs[job.model], items = [], codes = {};
+  const add = (code, name, L, W, H, kg, kind, body = 0, extra = {}) => {
+    const n = items.filter(i => i.code === code).length + 1;
+    // Weights lie flat (smallest side up). Other parts keep their listed length, width and height.
+    const [a, b, h] = kind === "weight" ? [L, W, H].sort((x, y) => y - x) : [L, W, H];
+    items.push({ key: `${code}#${n}`, code, name, a, b, h, rest: body || h, kg, kind, ...extra });
+  };
+  for (const c of [configs[job.boom][job.boomLen], job.jib && configs[job.jib][job.jibLen]])
+    if (c) for (const [code, q] of c.codes) codes[code] = (codes[code] || 0) + q;
+  // The set-ups in the workbook have everything on. Swap in the chosen counterweight and carbody weights
+  const extra = DATA.withCarbody[job.model] || {}, drop = kind => { for (const c of Object.keys(codes)) if (parts[c][kind]) delete codes[c]; };
+  if (job.cw) {
+    drop("cw");
+    Object.assign(codes, DATA.reduced[job.model][job.cw][0]);
+    for (const c in extra) codes[c] += extra[c];
+  }
+  if (job.carbody === "none") {
+    drop("carbody");
+    for (const c in extra) codes[c] -= extra[c];
+  }
+  const unit = DATA.semiUnits[job.model];
+  if (unit) {
+    add("UNIT", "Base machine + 2 tracks + boom base (one unit)", ...unit, "machine");
+    for (const c of ["BM", "CR", "B"]) delete codes[c];
+  }
+  if (codes.LBT && codes.LJB) {
+    add("LUFF", ...DATA.luffer, "section", 0, { noUnder: true });
+    codes.LBT--; codes.LJB--;
+  }
+  // Object.entries puts whole-number codes first, so sort by kind: machine, tracks, sections (longest first), weights
+  const rank = p => p.section ? 2 : 3;
+  const list = Object.entries(codes).sort(([c, ], [d, ]) => {
+    const r = x => x === "BM" ? 0 : x === "CR" ? 1 : rank(parts[x]);
+    return r(c) - r(d) || parts[d].L - parts[c].L;
+  });
+  for (const [code, q] of list) for (let n = 0; n < q; n++) {
+    const p = parts[code];
+    const kind = code === "BM" ? "machine" : code === "CR" ? "track" : p.section ? "section" : "weight";
+    const name = code === "BM" ? "Machine base" : code === "CR" ? "Track" : p.name.replace(/ - weight from.*/, "");
+    add(code, name, p.L, p.W, p.H, p.kg, kind, p.body);
+  }
+  if (job.hook) add("HOOK", "Hook block " + job.hook, ...DATA.hooks[job.model][job.hook], "other");
+  for (const c of custom) items.push({ key: c.key, code: c.key, name: c.name, a: c.L, b: c.W, h: c.H, rest: c.H, kg: c.kg, kind: "other", custom: true });
+  return items;
+}
+
+// Does Kobelco give a lifting chart for this mix of counterweight and carbody weights?
+function hasChart(job) {
+  if (!job.cw) return job.carbody !== "none";
+  const [lo, hi] = DATA.reduced[job.model][job.cw][1];
+  return job.carbody === "none" && job.boom === "Crane boom" && !job.jib && +job.boomLen >= lo && +job.boomLen <= hi;
+}
+
+// Length along the deck and width across it, allowing for a quarter turn
+const along = (i, rot) => rot ? i.b : i.a;
+const across = (i, rot) => rot ? i.a : i.b;
+// Weights start turned across the deck when they fit, to save deck length
+const startRot = i => i.kind === "weight" && i.a <= LIM.deckWidth;
+
+// What sits on what. Weights always go underneath sections, so sliding one under a section just works.
+const LAYER = { machine: 0, track: 0, weight: 0, section: 1, other: 2 };
+function stack(spots, byKey) {
+  const done = [];
+  for (const s of [...spots].sort((p, q) => LAYER[byKey[p.key].kind] - LAYER[byKey[q.key].kind])) {
+    const it = byKey[s.key], a = along(it, s.rot), b = across(it, s.rot);
+    const on = done.filter(o => s.x < o.x + o.a - 1 && o.x < s.x + a - 1 && s.y < o.y + o.b - 1 && o.y < s.y + b - 1);
+    const z = Math.max(0, ...on.map(o => o.z + o.it.rest));
+    const level = it.kind === "weight" ? 1 + Math.max(0, ...on.map(o => o.level)) : 0;
+    done.push({ ...s, it, a, b, z, on, level });
+  }
+  return done;
+}
+
+const inTonnes = kg => String(+(kg / 1000).toFixed(2)) + " t";
+const inMetres = mm => (mm / 1000).toFixed(2) + " m";
+const short = i => i.name.replace(/ \(.*/, "");
+
+function check(l, placed) {
+  const kg = sum(placed, p => p.it.kg), flat = l.type === "flat", limit = trailer(l).max;   // limit is null when not known
+  const height = Math.max(0, ...placed.map(p => p.z + p.it.h));
+  const notes = new Set(), info = new Set(), bad = new Set(), over = new Set(), near = new Set();
+  // notes and bad: broken rules (red). over and near: any overhang (yellow), saying what it needs. info: worth knowing
+  const flag = (p, text) => { notes.add(text); bad.add(p.key); }, warn = (p, text) => { over.add(text); near.add(p.key); };
+  for (const p of placed) {
+    const i = p.it, weights = p.on.filter(o => o.it.kind === "weight");
+    if (i.code === "UNIT" && l.type !== "low") flag(p, "The crane drives on with its tracks fitted, so it goes on a Lowloader");
+    else if (flat && (i.kind === "machine" || i.kind === "track")) flag(p, `${short(i)} goes on a ${i.kind === "track" ? "Lowloader or Semi Lowloader" : "Semi Lowloader"}, not a flatbed`);
+    for (const o of p.on) {
+      if (o.it.kind === "weight" && (i.kind === "weight" || i.kind === "section")) continue;
+      flag(p, i.kind === "section" && o.it.kind === "section" ? "Boom and jib sections can't be stacked on each other"
+        : `${short(i)} is sitting on ${short(o.it)}`);
+    }
+    if (i.kind === "weight") {
+      if (p.level > LIM.maxStack) flag(p, `Weights are ${p.level} high: the most is ${LIM.maxStack}`);
+      if (weights.some(o => i.a > o.it.a || i.b > o.it.b)) flag(p, "A bigger weight is on top of a smaller one");
+    }
+    if (i.kind === "section" && weights.length) {
+      const tops = weights.map(o => o.z + o.it.rest);
+      if (i.noUnder) flag(p, "The luffer assembly goes straight on the deck, not on weights");
+      else if (weights.some(o => o.level > 1)) flag(p, `${short(i)} is on a 2-high stack: only 1 layer is allowed`);
+      else if (Math.max(...tops) - Math.min(...tops) > LIM.levelTol) flag(p, `${short(i)} isn't level: the weights under it are different heights`);
+    }
+  }
+  const W = deckWidth(l), wide = placed.filter(p => p.it.kind !== "machine");
+  const total = Math.max(W, ...wide.map(p => p.y + p.b)) - Math.min(0, ...wide.map(p => p.y));   // trailer and load together
+  for (const p of placed) {
+    const back = p.x + p.a - deckLen(l), side = Math.max(-p.y, p.y + p.b - W), name = short(p.it);
+    if (back > OVER.rear) warn(p, `${name} hangs ${inDistance(back)} off the back: over ${OVER.rear / 1000} m the end must be made clearly visible, and over 2 m it needs marker boards`);
+    else if (back > 0) warn(p, `${name} hangs ${inDistance(back)} off the back (up to ${OVER.rear / 1000} m needs nothing extra)`);
+    if (p.it.kind === "machine") {   // can't be split, so being wide is normal: say what it needs
+      if (p.b > OVER.width) info.add(`${name} is ${inMetres(p.b)} wide${side > 0 ? ` and hangs ${inDistance(side)} over each side` : ""}: over ${OVER.width / 1000} m needs police notice and marker boards`);
+      if (flat && p.b > W) bad.add(p.key);
+    } else if (side > 0 && (side > OVER.side || total > OVER.width))
+      warn(p, total > OVER.width ? `${name} hangs ${inDistance(side)} over the side and makes it ${inMetres(total)} wide: over ${OVER.width / 1000} m is only for loads that can't be split, with police notice and marker boards`
+        : `${name} hangs ${inDistance(side)} over the side: over ${OVER.side} mm needs police notice and marker boards`);
+    else if (side > 0) warn(p, `${name} hangs ${inDistance(side)} over the side (up to ${OVER.side} mm needs nothing extra)`);
+  }
+  if (limit && kg > limit) {   // the last part put on is the one that broke the limit; a part that is too heavy by itself is only noted
+    notes.add(`${inTonnes(kg - limit)} over the ${limit / 1000} t limit: higher road category`);
+    if (l.spots.length > 1) bad.add(l.spots[l.spots.length - 1].key);
+  }
+  if (flat) for (const p of placed) if (p.z + p.it.h > LIM.height) {
+    if (p.it.noUnder && !p.z) info.add(`Luffer assembly is ${inMetres(p.it.h)} high, over the ${LIM.height / 1000} m limit, but that's how it normally travels`);
+    else flag(p, `${short(p.it)} reaches ${inMetres(p.z + p.it.h)}, over the ${LIM.height / 1000} m height limit`);
+  }
+  if (!flat && kg && kg <= LIM.flatbedMax && !placed.some(p => p.it.kind === "machine" || p.it.kind === "track"))
+    info.add(`Under ${LIM.flatbedMax / 1000} t: this could go on a 45ft Flatbed`);
+  return { kg, limit, height, notes: [...notes], over: [...over], info: [...info], bad, near, centre: kg ? sum(placed, p => p.it.kg * (p.x + p.a / 2)) / kg : 0 };
+}
+
+// Keep a part on or just past the deck, and line it up with the deck ends, the middle and its neighbours
+function snap(l, it, rot, x, y, others) {
+  const a = along(it, rot), b = across(it, rot), W = deckWidth(l), layer = LAYER[it.kind];
+  const near = (v, options) => options.reduce((best, [o, reach]) =>
+    Math.abs(o - v) <= reach && (!best || Math.abs(o - v) < Math.abs(best[0] - v)) ? [o] : best, null)?.[0] ?? v;
+  const level = others.filter(o => x < o.x + o.a && o.x < x + a);
+  // Sections can't stack, so right beside another one comes first, even if that hangs over the side
+  const beside1 = it.kind === "section" ? near(y, level.filter(o => o.it.kind === "section").flatMap(o => [[o.y + o.b, 450], [o.y - b, 450]])) : y;
+  y = holdY(l, it, b, beside1 !== y ? beside1 : near(y, [[0, 200], [W - b, 200], [(W - b) / 2, 200],
+    ...level.flatMap(o => [[o.y + o.b, 300], [o.y - b, 300], [o.y + o.b / 2 - b / 2, 150]])]));
+  const beside = others.filter(o => y < o.y + o.b - 1 && o.y < y + b - 1);
+  x = holdX(l, a, near(x, [[0, 300], [deckLen(l) - a, 300], [deckLen(l) - a + OVER.rear, 100],
+    ...beside.flatMap(o => LAYER[o.it.kind] === layer ? [[o.x + o.a, 500], [o.x - a, 500], [o.x, 200]] : [[o.x, 200], [o.x + o.a - a, 200]])]));
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+// Link a boom section or track up beside one already there and centre them across the deck, so any overhang is shared.
+// They can't stack, so the one there slides over to make room. Null when nothing is close enough, or it's far too wide.
+function pairUp(l, it, rot, x, y, others) {
+  if (it.kind !== "section" && it.kind !== "track") return null;
+  const a = along(it, rot), b = across(it, rot), W = deckWidth(l), same = others.filter(o => o.it.kind === it.kind);
+  const lane = same.filter(o => Math.min(x + a, o.x + o.a) - Math.max(x, o.x) > 500);   // less than that is end to end
+  if (!lane.length) return null;
+  const top = Math.min(...lane.map(o => o.y)), low = Math.max(...lane.map(o => o.y + o.b)), wide = low - top, total = wide + b;
+  if (total > W + 2 * OVER.side) return null;
+  const below = y + b / 2 >= top + wide / 2, gap = below ? y - low : top - y - b;
+  if (gap > 450 && total <= W) return null;   // put well apart on purpose
+  const start = Math.round((W - total) / 2), shift = (below ? start : start + b) - top;
+  const hits = (o, oy, q) => q.x < o.x + o.a - 1 && o.x < q.x + q.a - 1 && q.y < oy + o.b - 1 && oy < q.y + q.b - 1;
+  if (same.some(q => !lane.includes(q) && lane.some(o => hits(o, o.y + shift, q)))) return null;   // no room to slide over
+  const ends = [0, deckLen(l) - a, ...lane.flatMap(o => [o.x, o.x + o.a - a])].filter(v => Math.abs(v - x) <= 300).sort((m, n) => Math.abs(m - x) - Math.abs(n - x));
+  return { x: Math.round(holdX(l, a, ends[0] ?? x)), y: below ? start + wide : start, moves: lane.map(o => ({ key: o.key, y: o.y + shift })) };
+}
+
+// First clear space for a part, front to back. Null if there is none.
+function clearSpot(l, it, rot, others, wantX = null) {
+  const a = along(it, rot), b = across(it, rot), W = deckWidth(l);
+  const same = others.filter(o => LAYER[o.it.kind] === LAYER[it.kind] || it.kind === "other" || it.noUnder || o.it.noUnder || o.it.kind === "other");
+  const xs = wantX !== null ? [wantX] : [0, ...same.map(o => o.x + o.a)].sort((p, q) => p - q);
+  const ys = b > W ? [(W - b) / 2] : [2 * b <= W ? 0 : (W - b) / 2, ...same.map(o => o.y + o.b), W - b];
+  for (const x of xs) for (const y of ys)
+    if ((x + a <= deckLen(l) || x === 0) && (y + b <= W || b > W)
+      && !same.some(o => x < o.x + o.a - 1 && o.x < x + a - 1 && y < o.y + o.b - 1 && o.y < y + b - 1)) return { x, y };
+  return null;
+}
+
+// Scale drawings of each part, in millimetres, after Kobelco's transport drawings (side view and view from above).
+// sideArt(i): origin at the top left of the part, i.a long and i.h high. planArt(i): i.a long and i.b wide.
+const r0 = v => Math.round(v);
+const box = (x, y, w, h, fill, extra = "") => `<rect x="${r0(x)}" y="${r0(y)}" width="${r0(Math.max(0, w))}" height="${r0(Math.max(0, h))}" fill="${fill}" ${extra}/>`;
+const dot = (x, y, r, fill, extra = "") => `<circle cx="${r0(x)}" cy="${r0(y)}" r="${r0(r)}" fill="${fill}" ${extra}/>`;
+const poly = (pts, fill, extra = "") => `<path d="M${pts.map(p => p.map(r0).join(" ")).join("L")}Z" fill="${fill}" stroke-linejoin="round" ${extra}/>`;
+const line = (d, w, col = "var(--steel)") => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${r0(w)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+const sheave = (x, y, r) => dot(x, y, r, "var(--steelbg)", `stroke="var(--steel)" stroke-width="${r0(r * .28)}"`) + dot(x, y, r * .25, "var(--steel)");
+
+// Lattice section from x0 to x1. Top edge runs t0 to t1 and bottom edge b0 to b1, so it can taper.
+function truss(x0, x1, t0, t1, b0, b1, cross = false) {
+  const tall = (b0 - t0 + b1 - t1) / 2, s = Math.max(26, Math.min(85, tall * .055)), k = s / 2;
+  x0 += k; x1 -= k; t0 += k; t1 += k; b0 -= k; b1 -= k;
+  const n = Math.max(2, Math.round((x1 - x0) / (tall * (cross ? .95 : .8)))), X = u => r0(x0 + (x1 - x0) * u), T = u => r0(t0 + (t1 - t0) * u), B = u => r0(b0 + (b1 - b0) * u);
+  let d = "";
+  for (let m = 0; m < n; m++) {
+    const a = m / n, h = (m + .5) / n, c = (m + 1) / n;
+    d += `M${X(a)} ${B(a)}L${X(h)} ${T(h)}L${X(c)} ${B(c)}`;
+    if (cross) d += `M${X(a)} ${T(a)}L${X(h)} ${B(h)}L${X(c)} ${T(c)}`;
+  }
+  return poly([[x0, t0], [x1, t1], [x1, b1], [x0, b0]], "var(--steelbg)", 'fill-opacity=".75"') + line(d, s * .5)
+    + line(`M${r0(x0)} ${r0(t0)}L${r0(x1)} ${r0(t1)}V${r0(b1)}L${r0(x0)} ${r0(b0)}Z`, s);
+}
+const isJib = i => /^(L\d|LJ|J|3\.0A)/.test(i.code);
+const crossed = i => i.a > 0 && i.b > 1650;          // CKE2500 sections are double laced, CKE900 single
+
+function track(L, H) {
+  const r = H / 2, n = Math.round(L / 640);
+  return box(0, 0, L, H, "var(--wt)", `rx="${r0(r)}"`) + box(H * .13, H * .13, L - H * .26, H * .74, "var(--bg)", `rx="${r0(r * .74)}"`)
+    + box(r, H * .26, L - 2 * r, H * .36, "var(--steel)") + dot(L - r, r, H * .3, "var(--wt)") + dot(r, r, H * .26, "var(--wt)")
+    + [...Array(n)].map((_, k) => dot(H * 1.05 + k * (L - 2.1 * H) / (n - 1), H * .76, H * .085, "var(--wt)")).join("");
+}
+const cab = (x, y, w, h) => box(x, y, w, h, "var(--steel)", 'rx="150"') + poly([[x + w * .2, y + h * .14], [x + w * .84, y + h * .14], [x + w * .93, y + h * .55], [x + w * .2, y + h * .55]], "var(--bg)");
+const panels = (x, y, w, h, n) => box(x, y, w, h, "var(--steel)", 'rx="60"')
+  + line([...Array(n - 1)].map((_, k) => `M${r0(x + (k + 1) * w / n)} ${r0(y + h * .15)}V${r0(y + h * .85)}`).join("") + `M${r0(x + 80)} ${r0(y + h * .5)}H${r0(x + w - 80)}`, 32, "var(--bg)");
+
+function machineSide(i) {
+  const L = i.a, H = i.h;
+  if (i.code === "UNIT") return truss(L * .62, L, H * .34, H * .28, H * .52, H * .66)                 // CKE900: gantry, body, cab, boom base, tracks
+    + line(`M${r0(L * .6)} ${r0(H * .15)}L${r0(L * .975)} ${r0(H * .23)}M${r0(L * .02)} ${r0(H * .06)}H${r0(L * .16)}M${r0(L * .02)} ${r0(H * .07)}L${r0(L * .15)} ${r0(H * .42)}`, 90)
+    + sheave(L * .02, H * .07, 170) + `<g transform="translate(${r0(L * .16)} ${r0(H * .7)})">${track(L * .52, H * .3)}</g>` + box(L * .34, H * .62, L * .17, H * .1, "var(--wt)")
+    + panels(L * .15, H * .1, L * .37, H * .53, 5) + box(L * .15, H * .01, L * .15, H * .1, "var(--steel)") + cab(L * .5, H * .01, L * .125, H * .6);
+  return box(0, H * .03, L * .62, H * .09, "var(--steel)", 'rx="60"') + sheave(L * .06, H * .13, 190)  // CKE2500: mast, gantry, body, cab, carbody
+    + line(`M${r0(L * .06)} ${r0(H * .13)}L${r0(L * .28)} ${r0(H * .3)}M${r0(L * .3)} ${r0(H * .52)}L${r0(L * .4)} ${r0(H * .4)}M${r0(L * .3)} ${r0(H * .52)}L${r0(L * .42)} ${r0(H * .24)}`, 110) + sheave(L * .28, H * .3, 260)
+    + box(L * .64, H * .65, L * .2, H * .1, "var(--wt)") + box(L * .54, H * .75, L * .43, H * .25, "var(--wt)", 'rx="60"') + dot(L * .555, H * .92, 230, "var(--wt)") + dot(L * .965, H * .92, 230, "var(--wt)") + dot(L * .755, H * .88, 150, "var(--bg)")
+    + panels(L * .44, H * .1, L * .4, H * .56, 4) + cab(L * .82, H * .04, L * .17, H * .6);
+}
+function machinePlan(i) {
+  const L = i.a, W = i.b, unit = i.code === "UNIT", shoe = (x, y, w, h) => box(x, y, w, h, "var(--wt)", 'rx="70"') + line([...Array(18)].map((_, k) => `M${r0(x + (k + 1) * w / 19)} ${r0(y + 40)}v${r0(h - 80)}`).join(""), 28, "var(--bg)");
+  const x = unit ? L * .15 : L * .44, w = unit ? L * .47 : L * .54, y = unit ? W * .08 : W * .02, h = W - 2 * y;
+  return (unit ? shoe(L * .16, 0, L * .52, 800) + shoe(L * .16, W - 800, L * .52, 800) + truss(L * .6, L, W * .29, W * .28, W * .71, W * .72)
+      + line(`M${r0(L * .01)} ${r0(W * .3)}H${r0(L * .16)}M${r0(L * .01)} ${r0(W * .7)}H${r0(L * .16)}M${r0(L * .01)} ${r0(W * .3)}V${r0(W * .7)}`, 110)
+    : line(`M60 ${r0(W * .24)}H${r0(L * .5)}M60 ${r0(W * .76)}H${r0(L * .5)}M${r0(L * .22)} ${r0(W * .24)}V${r0(W * .76)}`, 170) + box(0, W * .2, 900, W * .6, "var(--steel)", 'rx="90"'))
+    + box(x, y, w, h, "var(--steel)", 'rx="120"') + line(`M${r0(x + w * .25)} ${r0(y + 80)}v${r0(h - 160)}M${r0(x + w * .5)} ${r0(y + 80)}v${r0(h - 160)}`, 32, "var(--bg)")
+    + box(x + w - 1750, y + h - 1000, 1600, 880, "var(--bg)", 'rx="100"') + box(x + w - 1650, y + 150, 1300, h * .32, "var(--steelbg)", 'rx="60"');
+}
+
+function sectionSide(i) {
+  const L = i.a, H = i.h, c = i.code, X = crossed(i);
+  const pin = (x, y, r) => dot(x, y, r, "var(--steel)") + dot(x, y, r * .4, "var(--bg)");
+  if (c === "LUFF") return truss(1900, L * .895, H * .72, H * .5, H * .86, H * .98, true)               // tip head, two struts, jib base
+    + truss(1500, L * .85, H * .2, H * .06, H * .4, H * .2) + truss(1700, L, H * .5, H * .24, H * .64, H * .37)
+    + poly([[60, H * .1], [900, H * .02], [1900, H * .42], [1800, H * .72], [900, H * .93], [60, H * .72]], "var(--steelbg)", 'stroke="var(--steel)" stroke-width="110"')
+    + sheave(1150, H * .11, 330) + sheave(1050, H * .86, 380) + line(`M400 ${r0(H * .2)}V${r0(H * .66)}M400 ${r0(H * .66)}L1500 ${r0(H * .45)}`, 90) + box(560, H * .3, 260, H * .3, "var(--steel)");
+  if (c === "B" || c === "BW") return truss(L * .42, L, H * .25, H * .06, H * .72, H, X)                // pointed foot, solid front, laced rear
+    + poly([[150, H * .47], [L * .43, H * .25], [L * .43, H * .72], [150, H * .62]], "var(--steelbg)", 'stroke="var(--steel)" stroke-width="100"') + line(`M100 ${r0(H * .07)}H${r0(L * .92)}`, 90) + pin(200, H * .54, 190)
+    + (c === "BW" ? sheave(L * .3, H * .24, H * .17) + sheave(L * .78, H * .3, H * .15) : "");
+  if (c === "LBT") return poly([[60, H * .1], [L * .6, 60], [L - 60, H * .3], [L - 60, H * .7], [L * .5, H - 60], [60, H * .8]], "var(--steelbg)", 'stroke="var(--steel)" stroke-width="100"') + sheave(L * .3, H * .3, H * .2) + sheave(L * .7, H * .65, H * .2);
+  if (c === "T") return truss(0, L * .82, H * .06, H * .3, H, H * .72, X)
+    + poly([[L * .78, H * .3], [L * .93, H * .33], [L - 80, H * .62], [L * .95, H * .86], [L * .78, H * .74]], "var(--steel)") + sheave(L * .885, H * .15, H * .14) + sheave(L * .955, H * .73, H * .14);
+  if (c === "LJT" || c === "JT") return truss(0, L * .9, H * .06, H * .3, H * .97, H * .72, X) + poly([[L * .83, H * .3], [L * .95, H * .3], [L * .97, H * .8], [L * .83, H * .73]], "var(--steel)")
+    + sheave(L - H * .27, H * .6, H * .25) + (c === "LJT" ? sheave(L * .95, H * .15, H * .14) : "");
+  if (c === "LJB" || c === "JB") return truss(L * .16, L, H * .42, H * .06, H * .74, H, X) + poly([[150, H * .52], [L * .17, H * .42], [L * .17, H * .74], [150, H * .7]], "var(--steel)") + pin(H * .12, H * .6, H * .12)
+    + (c === "JB" ? line(`M${r0(H * .12)} ${r0(H * .6)}L${r0(H * .25)} ${r0(H * .12)}`, 90) : "");
+  if (c === "3.6B" || c === "TB") return truss(0, L, H * .08, H * .13, H, H * .86, X) + sheave(L * .55, H * .12, H * .11);
+  return truss(0, L, 0, 0, H, H, X) + line(`M${r0(L - H * .28)} ${r0(H * .05)}V${r0(H * .95)}`, Math.max(20, H * .022));
+}
+function sectionPlan(i) {
+  const L = i.a, W = i.b, c = i.code, X = crossed(i);
+  const slats = (x, y, w, h) => box(x, y, w, h, "var(--steel)", 'rx="50"') + line([1, 2, 3, 4].map(k => `M${r0(x + 60)} ${r0(y + k * h / 5)}h${r0(w - 120)}`).join(""), h * .05, "var(--bg)");
+  const legs = (to, inset) => line(`M100 ${r0(W * inset)}H${r0(to)}M100 ${r0(W * (1 - inset))}H${r0(to)}M${r0(to * .35)} ${r0(W * inset)}L${r0(to)} ${r0(W * .8)}M${r0(to * .35)} ${r0(W * (1 - inset))}L${r0(to)} ${r0(W * .2)}`, W * .055);
+  if (c === "LUFF") return truss(1900, L * .895, W * .08, 0, W * .92, W, true) + truss(1900, L, W * .24, W * .36, W * .76, W * .64) + box(0, W * .04, 1950, W * .92, "var(--steelbg)", 'stroke="var(--steel)" stroke-width="100" rx="90"') + slats(300, W * .3, 1300, W * .4);
+  if (c === "B" || c === "BW") return legs(L * .47, .12) + truss(L * .46, L, W * .08, 0, W * .92, W, X) + (c === "BW" ? slats(L * .2, W * .2, L * .12, W * .6) + slats(L * .84, W * .25, L * .12, W * .5) : "");
+  if (c === "LJB") return legs(L * .3, .06) + truss(L * .29, L, W * .07, W * .06, W * .93, W * .94, X);
+  if (c === "T") return truss(0, L * .82, 0, W * .22, W, W * .78, X) + slats(L * .8, W * .26, L * .2, W * .48);
+  if (c === "LJT" || c === "JT") return truss(0, L * .9, 0, W * .3, W, W * .7, X) + slats(L * .87, W * .33, L * .13, W * .34);
+  if (c === "LBT") return box(50, 50, L - 100, W - 100, "var(--steelbg)", 'stroke="var(--steel)" stroke-width="100"') + slats(L * .2, W * .25, L * .6, W * .5);
+  if (c === "3.6B" || c === "TB") return truss(0, L, 0, W * .13, W, W * .87, X) + line(`M${r0(L * .35)} ${r0(W * .5)}H${r0(L * .7)}`, 150);
+  return truss(0, L, 0, 0, W, W, X);
+}
+
+function weightPlan(i) {   // cast outlines: cut corners and slots, as on the drawings
+  const L = i.a, W = i.b, c = i.code, g = 25, edge = 'stroke="var(--bg)" stroke-width="28"', s = p => poly(p, "var(--wt)", edge), eye = (x, y) => dot(x, y, 62, "var(--bg)") + dot(x, y, 28, "var(--wt)");
+  const l = g, r = L - g, t = g, b = W - g;
+  if (c === "CWA") return s([[l, W * .2], [L * .13, W * .2], [L * .13, t], [L * .37, t], [L * .37, W * .22], [L * .63, W * .22], [L * .63, t], [L * .87, t], [L * .87, W * .2], [r, W * .2], [r, W * .52], [L * .8, b], [L * .2, b], [l, W * .52]])
+    + box(L * .39, W * .3, 160, W * .5, "var(--steel)") + box(L * .61 - 160, W * .3, 160, W * .5, "var(--steel)");
+  if (/^CW[123]$/.test(c)) { const cut = { CW1: [], CW2: [[L * .27, t], [L * .27, W * .24], [L * .36, W * .24], [L * .36, t], [L * .55, t], [L * .55, W * .24], [L * .64, W * .24], [L * .64, t]], CW3: [[L * .26, t], [L * .26, W * .2], [L * .63, W * .2], [L * .63, t]] }[c];
+    return s([[l, t], ...cut, [r, t], [r, W * .74], [L * .74, b], [L * .26, b], [l, W * .74]]) + eye(L * .14, W * .5) + eye(L * .8, W * .5) + (c === "CW1" ? line(`M${r0(L * .3)} 60v${r0(W * .4)}M${r0(L * .59)} 60v${r0(W * .4)}`, 80, "var(--truck)") : ""); }
+  if (c === "CW4L" || c === "CW4R") return s([[l, t], [r, t], [r, W * .7], [L * (c === "CW4L" ? .55 : .3), b], [l, b]]) + eye(L * .5, W * .4);
+  if (c === "CWB") return s([[l, t], [r, t], [r, W * .62], [L * .55, b], [l, b]]) + eye(L * .5, W * .1) + eye(L * .5, W * .88);
+  if (c === "CWC") return s([[l, t], [r, t], [r, b], [L * .45, b], [l, W * .62]]) + eye(L * .5, W * .1) + eye(L * .5, W * .88);
+  if (/^CB/.test(c) && L > 1700) return box(L * .72, W * .24, L * .28 - g, 110, "var(--steel)") + box(L * .72, W * .76 - 110, L * .28 - g, 110, "var(--steel)") + box(L * .93, W * .24, 90, W * .52, "var(--steel)") + s([[l, t], [L * .79, t], [L * .79, b], [l, b]]) + eye(L * .3, W * .35) + eye(L * .3, W * .65);
+  return s([[l, t], [r, t], [r, b], [l, b]]) + eye(L * .3, W * .5) + eye(L * .7, W * .5);
+}
+function weightSide(i, a) {
+  const top = i.h - i.rest, g = 25, post = x => box(x, 0, 80, i.h * .9, "var(--truck)");
+  return (top > 20 ? post(a * .33) + post(a * .67 - 80) : "") + box(g, top + g, a - 2 * g, i.rest - g, "var(--wt)", 'rx="35"')
+    + line(`M${r0(a * .26)} ${r0(top + 70)}V${r0(i.h - 50)}M${r0(a * .74)} ${r0(top + 70)}V${r0(i.h - 50)}`, 26, "var(--bg)");
+}
+
+function hookSide(i, a) {
+  const H = i.h, x = a / 2, ball = i.name.endsWith("Ball"), w = Math.min(a * .46, H * .2), t = Math.max(60, w * .3);
+  return dot(x, H * .06, H * .05, "none", `stroke="var(--gear)" stroke-width="${r0(H * .025)}"`)
+    + (ball ? box(x - a / 2, H * .13, a, H * .42, "var(--gear)", `rx="${r0(a * .25)}"`)
+      : poly([[x - a * .32, H * .08], [x + a * .32, H * .08], [x + a / 2, H * .2], [x + a / 2, H * .52], [x + a * .25, H * .66], [x - a * .25, H * .66], [x - a / 2, H * .52], [x - a / 2, H * .2]], "var(--gear)") + dot(x, H * .32, a * .2, "var(--bg)") + dot(x, H * .32, a * .09, "var(--gear)"))
+    + line(`M${r0(x)} ${r0(H * .55)}V${r0(H * .76)}a${r0(w * .8)} ${r0(H * .1)} 0 1 1 ${r0(-w * .9)} ${r0(H * .08)}`, t, "var(--gear)");
+}
+
+function sideArt(i, a = i.a) {
+  if (i.kind === "machine") return machineSide(i);
+  if (i.kind === "track") return track(a, i.h);
+  if (i.kind === "weight") return weightSide(i, a);
+  if (i.kind === "section") return a === i.a ? sectionSide(i) : truss(0, a, 0, 0, i.h, i.h, crossed(i));
+  if (i.code === "HOOK") return hookSide(i, a);
+  return box(20, 0, a - 40, i.h, "var(--gear)", 'rx="60"') + line(`M60 60L${r0(a - 60)} ${r0(i.h - 60)}M${r0(a - 60)} 60L60 ${r0(i.h - 60)}`, 30, "var(--bg)");
+}
+function planArt(i) {
+  if (i.kind === "machine") return machinePlan(i);
+  if (i.kind === "track") return box(20, 20, i.a - 40, i.b - 40, "var(--wt)", 'rx="140"') + line([...Array(Math.round(i.a / 420))].map((_, k) => `M${r0((k + 1) * 420)} 60V${r0(i.b - 60)}`).join(""), 36, "var(--bg)") + box(i.a * .1, i.b * .82, i.a * .8, i.b * .13, "var(--steel)");
+  if (i.kind === "weight") return weightPlan(i);
+  if (i.kind === "section") return sectionPlan(i);
+  return box(20, 20, i.a - 40, i.b - 40, "var(--gear)", 'rx="70"');
+}
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const LUFF = "Luffing boom (for luffing jib)", CRANE_LUFF = "Luffing boom (for crane)", STORE = "crane-load-workspace";
+const size = i => [i.a, i.b, i.h].map(inMetres).map(s => s.replace(" m", "")).join(" × ") + " m";
+
+// ---------------------------------------------------------------- the plan
+// plan = { job, custom: [own items], lorries: [{ id, type: "flat" | "semi" | "low", spots: [{ key, x, y, rot }] }] }; x, y in mm from the front left of the deck
+let plan, byKey = {}, items = [], sel = null, active = null, past = [], future = [];
+const newId = () => 1 + Math.max(0, ...plan.lorries.map(l => l.id));
+const lorryOf = key => plan.lorries.find(l => l.spots.some(s => s.key === key));
+const spotOf = key => lorryOf(key)?.spots.find(s => s.key === key);
+function pairsOf(l) {   // parts linked side by side
+  const all = stack(l.spots, byKey).filter(p => p.it.kind === "section" || p.it.kind === "track");
+  return all.flatMap(p => all.filter(q => Math.abs(p.y + p.b - q.y) <= 1 && Math.min(p.x + p.a, q.x + q.a) - Math.max(p.x, q.x) > 500).map(q => [p, q]));
+}
+function settle(l, gone) {   // when one of a pair leaves, the other goes back fully onto the deck
+  for (const s of l.spots) {
+    const it = byKey[s.key], a = along(it, s.rot), b = across(it, s.rot), W = deckWidth(l);
+    if ((it.kind === "section" || it.kind === "track") && b <= W && gone.some(g => (g.y + across(byKey[g.key], g.rot) === s.y || s.y + b === g.y) && g.x < s.x + a && s.x < g.x + along(byKey[g.key], g.rot))) s.y = hold(s.y, 0, W - b);
+  }
+}
+function place(l, key, rot, at) {   // put a part on, and move the ones it links up beside
+  l.spots.push({ key, x: at.x, y: Math.round(at.y), rot });
+  for (const m of at.moves || []) l.spots.find(s => s.key === m.key).y = m.y;
+}
+const loaded = () => new Set(plan.lorries.flatMap(l => l.spots.map(s => s.key)));
+
+function refresh() {   // rebuild the parts, and drop anything the set-up no longer has
+  items = buildItems(plan.job, plan.custom);
+  byKey = Object.fromEntries(items.map(i => [i.key, i]));
+  for (const l of plan.lorries) l.spots = l.spots.filter(s => byKey[s.key]);
+  if (sel && !byKey[sel]) sel = null;
+  if (!plan.lorries.some(l => l.id === active)) active = plan.lorries[0]?.id ?? null;
+}
+function store() { try { localStorage.setItem(STORE, JSON.stringify(plan)); } catch {} }
+function change(fn, message) {   // every edit goes through here, so every edit can be undone
+  const before = JSON.stringify(plan);
+  fn(); refresh();
+  if (JSON.stringify(plan) !== before) { past.push(before); if (past.length > 200) past.shift(); future = []; }
+  store(); render(); if (message) say(message);
+}
+function step(from, to) {
+  if (!from.length) return;
+  to.push(JSON.stringify(plan)); plan = JSON.parse(from.pop());
+  refresh(); store(); render();
+}
+let sayText = "";
+function say(m) { sayText = m; showSel(); }
+
+// ---------------------------------------------------------------- set-up boxes
+const lens = (model, a) => Object.keys(DATA.configs[model][a] || {}).sort((x, y) => x - y);
+function fill(id, opts, want) {
+  const el = $(id);
+  el.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  el.value = opts.some(o => o[0] === want) ? want : opts[0][0];
+  el.disabled = opts.length < 2;
+  return el.value;
+}
+function choose(w) {   // fills the boxes with what is possible and returns a valid set-up
+  const model = fill("model", DATA.models.map(x => [x, x]), w.model);
+  // One "Luffing boom" choice: Kobelco builds it differently with and without the luffing jib, so the jib decides which is used
+  const names = { "Crane boom": "Main boom", "Long boom": "Long boom", [CRANE_LUFF]: "Luffing boom" };
+  const type = fill("boom", Object.keys(names).filter(a => DATA.configs[model][a]).map(a => [a, names[a]]), w.boom === LUFF ? CRANE_LUFF : w.boom);
+  const boomLen = fill("boomLen", lens(model, type).map(l => [l, l + " m"]), w.boomLen);
+  let jib = "", opts = [["", "No jib"]];
+  if (type === CRANE_LUFF) {
+    if (DATA.configs[model][LUFF][boomLen]) { jib = "Luffing jib"; opts.push(...lens(model, jib).map(l => [l, l + " m luffing jib"])); }
+    else opts = [["", `None (needs ${lens(model, LUFF)[0]} m boom)`]];
+  } else if (type === "Crane boom") {
+    const [lo, hi] = DATA.jibRange[model];
+    if (+boomLen >= lo && +boomLen <= hi) { jib = "Fixed jib"; opts.push(...lens(model, jib).map(l => [l, l + " m fixed jib"])); }
+    else opts = [["", `None (needs ${lo}–${hi} m boom)`]];
+  }
+  const jibLen = fill("jibLen", opts, w.jibLen), boom = type === CRANE_LUFF && jibLen ? LUFF : type;
+  const cw = fill("cw", [["", DATA.fullCw[model] ? `Full ${DATA.fullCw[model]} t` : "Full"],
+    ...Object.keys(DATA.reduced[model] || {}).sort((x, y) => y - x).map(k => [k, `${k} t`])], w.cw);
+  const carbody = fill("carbody", [["", "Fitted"], ["none", "None"]], w.carbody);
+  const hook = fill("hook", [["", "No hook"], ...Object.keys(DATA.hooks[model]).map(h => [h, h])], w.hook);
+  return { model, boom, boomLen, jib: jibLen ? jib : "", jibLen, cw, carbody, hook };
+}
+
+// ---------------------------------------------------------------- drawing, in millimetres
+const X0 = 2700, DECK = 4000, PLAN = 6050, VW = 17700, VH = 9800, VTOP = 450;
+const TRAY = 240 / 12340;   // px per mm in the parts list: one scale for every part
+const planTop = l => PLAN + (3000 - deckWidth(l)) / 2;
+const wheel = (x, y, r = 470) => dot(x, y, r, "var(--ink)") + dot(x, y, r * .45, "var(--truck)");
+const label = (t, x, y, w, h, fill) => {   // only when it fits
+  const f = [400, 330, 270].find(f => t.length * f * .58 < w - 160 && f < h);
+  return f ? `<text x="${x + w / 2}" y="${y + h / 2 + f * .35}" text-anchor="middle" style="font-size:${f}px" fill="${fill}">${esc(t)}</text>` : "";
+};
+const plate = (t, x, y, w, h) => {   // label on a plain plate, so it reads over the lattice
+  const f = [400, 330, 270].find(f => t.length * f * .58 < w - 360), pw = t.length * f * .58 + 200;
+  return f ? box(x + (w - pw) / 2, y + h / 2 - f * .7, pw, f * 1.4, "var(--bg)", 'rx="90"') + label(t, x + (w - pw) / 2, y + h / 2 - f * .7, pw + 160, f * 1.4, "var(--ink)") : "";
+};
+const kindClass = i => isJib(i) ? " jib" : "";
+const sideView = (p, x) => `<g transform="translate(${r0(x)} ${r0(DECK - p.z - p.it.h)})">${sideArt(p.it, p.a)}</g>`;
+function planView(p, x, y) {
+  const i = p.it, t = i.code === "LUFF" ? "Luffer assembly" : i.code === "UNIT" ? "Machine unit" : short(i).replace("Counterweight", "CW").replace("Carbody weight", "Carbody") + (i.kind === "weight" ? (i.name.match(/ \([A-Z]\)/) || [""])[0] : "");
+  const art = `<g transform="translate(${r0(p.rot ? x + p.a : x)} ${r0(y)})${p.rot ? " rotate(90)" : ""}">${planArt(i)}</g>`;
+  return art + (i.kind === "weight" ? label(t, x, y, p.a + 60, p.b, "var(--wtink)") : plate(t, x, y, p.a, p.b));
+}
+// A part on its own, in the view that is easiest to recognise: weights from above, everything else from the side
+const loneArt = (i, pxmm) => { const top = i.kind === "weight", h = top ? i.b : i.h;
+  return `<svg class="${kindClass(i)}" viewBox="0 0 ${i.a} ${h}" width="${i.a * pxmm}" height="${h * pxmm}">${top ? planArt(i) : sideArt(i)}</svg>`; };
+
+function drawLorry(l, placed, info, moving) {
+  const [high, r, axles] = { flat: [1330, 470, 3], semi: [1000, 390, 3], low: [800, 265, 4] }[l.type];   // deck height, wheel radius, axles
+  const ground = DECK + high, axle = ground - 470, L = deckLen(l), W = deckWidth(l), py = planTop(l), end = X0 + L;
+  const g = (p, x, y, w, h, art, view) => `<g class="item${kindClass(p.it)}${p.key === sel ? " sel" : ""}${info.bad.has(p.key) ? " bad" : info.near.has(p.key) ? " near" : ""}${p.key === moving ? " moving" : ""}" data-key="${esc(p.key)}" data-view="${view}"${view === "plan" ? ` tabindex="0" role="button" aria-label="${esc(p.it.name)}"` : ""}><title>${esc(p.it.name)}, ${inTonnes(p.it.kg)}</title>${art}${box(x, y, w, h, "transparent", 'class="hit"')}</g>`;
+  let s = `<path d="M150 ${axle}V${ground - 2250}Q150 ${ground - 2850} 700 ${ground - 2850}H1900V${axle}Z" fill="var(--truck)"/>`
+    + box(330, ground - 2500, 800, 780, "var(--bg)", 'rx="90"') + box(1900, axle - 240, 1300, 240, "var(--truck)") + box(X0, DECK, L, l.type === "flat" ? 290 : 250, "var(--truck)")
+    + [...Array(axles)].map((_, k) => wheel(end - 1060 - (axles - 1 - k) * (2 * r + 180), ground - r, r)).join("");
+  if (l.type === "low") s += poly([[1900, DECK - 420], [2480, DECK - 420], [X0, DECK], [X0, DECK + 250], [2250, DECK + 60], [1900, DECK + 60]], "var(--truck)")   // swan neck, and ramps folded up at the back
+    + poly([[end - 20, DECK + 200], [end + 110, DECK - 1000], [end + 190, DECK - 1000], [end + 80, DECK + 200]], "var(--truck)")
+    + box(end, py + 200, 190, 750, "var(--truck)") + box(end, py + W - 950, 190, 750, "var(--truck)");
+  s += wheel(800, axle) + wheel(2350, axle);
+  if (l.type === "flat") s += `<path d="M${X0} ${DECK - LIM.height}h${L}" stroke="var(--truck)" stroke-width="35" stroke-dasharray="180 180"/>`;
+  s += box(200, py + 250, 1900, W - 500, "var(--truck)", 'rx="220"') + box(X0, py, L, W, "var(--deck)", 'stroke="var(--truck)" stroke-width="70"');
+  // Nearest side drawn last in the side view; lower things first in the view from above
+  for (const p of [...placed].sort((m, n) => m.y - n.y || m.z - n.z)) s += g(p, X0 + p.x, DECK - p.z - p.it.h, p.a, p.it.h, sideView(p, X0 + p.x), "side");
+  for (const p of placed) s += g(p, X0 + p.x, py + p.y, p.a, p.b, planView(p, X0 + p.x, py + p.y), "plan");
+  if (info.kg) { const c = X0 + info.centre; s += `<path d="M${c} ${DECK + 30}l170 320h-340z" fill="var(--gear)"><title>Centre of weight</title></path>`; }
+  s += `<path d="M${end + OVER.rear} ${py}v${W}" stroke="var(--gear)" stroke-width="35" stroke-dasharray="150 150"><title>1 m overhang limit</title></path>`;
+  // How far the load hangs past the deck: off the back in the side view, over the sides in the view from above
+  const tag = (t, x, y) => { const w = t.length * 190 + 160; return box(x - w / 2, y - 330, w, 430, "var(--bg)", 'rx="80"') + `<text x="${x}" y="${y}" text-anchor="middle" style="font-size:340px" fill="var(--ink)">${t}</text>`; };
+  const amber = "light-dark(#c79a00,#ffd92e)";
+  const back = Math.max(0, ...placed.map(p => p.x + p.a - L));
+  if (back > 0) s += line(`M${end} ${DECK + 330}v260M${end} ${DECK + 460}h${back}M${end + back} ${DECK + 330}v260`, 60, amber) + tag(inDistance(back), Math.min(end + back / 2 + 100, VW - 650), DECK + 1010);
+  const top = Math.max(0, ...placed.map(p => -p.y)), low = Math.max(0, ...placed.map(p => p.y + p.b - W));
+  if (top > 0) s += tag(inDistance(top), X0 + 900, py - top - 130);
+  if (low > 0) s += tag(inDistance(low), X0 + 900, py + W + low + 370);
+  if (!placed.length) s += `<text x="${X0 + L / 2}" y="${py + W / 2 + 140}" text-anchor="middle" fill="var(--soft)">Drag parts here</text>`;
+  return s;
+}
+
+// ---------------------------------------------------------------- screen
+function cardInner(l, n) {
+  const placed = stack(l.spots, byKey), c = check(l, placed), tr = trailer(l), pc = c.limit ? Math.round(c.kg / c.limit * 100) : 0;
+  const count = new Map(); for (const s of l.spots) count.set(byKey[s.key].name, (count.get(byKey[s.key].name) || 0) + 1);
+  return { say: [...c.notes, ...c.over].join(". "), heavy: c.limit && c.kg > c.limit, html: `<div class="head"><button type="button" class="grip" title="Drag to move this lorry" aria-label="Move lorry ${n + 1}: drag it, or use the arrow keys"><svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor">${[3, 10, 17].map(y => `<circle cx="2" cy="${y}" r="2"/><circle cx="10" cy="${y}" r="2"/>`).join("")}</svg></button><h3>Lorry ${n + 1}</h3><select data-type aria-label="Trailer for lorry ${n + 1}">${Object.entries(DATA.trailers).map(([k, v]) => `<option value="${k}"${k === l.type ? " selected" : ""}>${v[0]}</option>`).join("")}</select>
+<span class="kg">${inTonnes(c.kg)}</span><button type="button" data-remove aria-label="Remove lorry ${n + 1}">Remove</button></div>
+<svg viewBox="0 ${VTOP} ${VW} ${VH - VTOP}" role="group" aria-label="Lorry ${n + 1}, side view and view from above">${drawLorry(l, placed, c, drag?.key)}</svg>
+${c.limit ? `<div class="bar"><i style="width:${Math.min(100, pc)}%"></i></div>` : ""}
+<div class="meta">${c.limit ? `<span>${pc}% of ${c.limit / 1000} t</span>` : ""}<span>Deck ${tr.len / 1000} × ${tr.width / 1000} m${tr.estimate ? " (estimate)" : ""}</span>${c.kg ? `<span>Load ${inMetres(c.height)} high</span><span>Centre of weight ${inMetres(c.centre)} from front</span>` : ""}</div>
+${c.notes.map(x => `<p class="note">${esc(x)}</p>`).join("")}${c.over.map(x => `<p class="note near">${esc(x)}</p>`).join("")}${c.info.map(x => `<p class="note info">${esc(x)}</p>`).join("")}
+${count.size ? `<p class="list">${[...count].map(([k, q]) => `${q} × ${esc(k)}`).join(", ")}</p>` : ""}` };
+}
+function drawCard(l) {
+  const el = $("yard").querySelector(`[data-id="${l.id}"]`); if (!el) return;
+  const c = cardInner(l, plan.lorries.indexOf(l));
+  el.innerHTML = c.html; el.className = (c.heavy ? "heavy " : "") + (drag?.over === l.id ? "over" : l.id === active ? "active" : "");
+  return c.say;
+}
+function drawTray() {
+  const on = loaded(), groups = new Map();
+  for (const i of items) if (!on.has(i.key) && i.key !== (drag?.over ? drag.key : null)) groups.set(i.code, [...(groups.get(i.code) || []), i]);
+  $("tray").innerHTML = [...groups.values()].map(g => {
+    const i = g[0];
+    return `<button type="button" class="part" data-key="${esc(i.key)}">${loneArt(i, TRAY)}
+<b><span>${esc(i.name)}</span><span>× ${g.length}</span></b><small>${inTonnes(i.kg)}, ${size(i)}</small></button>`;
+  }).join("") || `<p class="empty">Everything is loaded. Drag a part back here to take it off a lorry.</p>`;
+  const kg = sum(items.filter(i => !on.has(i.key)), i => i.kg);
+  $("left").textContent = `${items.length - on.size} of ${items.length} left, ${inTonnes(kg)}`;
+}
+function showSel() {
+  const l = sel && lorryOf(sel), i = sel && byKey[sel];
+  $("turn").disabled = $("back").disabled = !l;
+  $("back").textContent = "Take off lorry";
+  if (i?.custom && !l) { $("back").disabled = false; $("back").textContent = "Delete item"; }
+  $("say").textContent = sayText || (i ? `${i.name}: ${inTonnes(i.kg)}, ${size(i)}` : "Drag a part onto a trailer. The lower drawing is the trailer from above.");
+}
+function render() {
+  const y = $("yard"), top = y.scrollTop, focus = document.activeElement?.closest?.(".item")?.dataset.key;
+  plan.job = choose(plan.job);
+  y.innerHTML = plan.lorries.map(l => `<article data-id="${l.id}"></article>`).join("") || `<p>No lorries yet. Add a trailer to start.</p>`;
+  plan.lorries.forEach(drawCard); y.scrollTop = top;
+  $("nochart").hidden = hasChart(plan.job);
+  drawTray(); sayText = ""; showSel();
+  $("undo").disabled = !past.length; $("redo").disabled = !future.length; $("clear").disabled = !loaded().size;
+  const j = plan.job, n = plan.lorries.filter(l => l.spots.length).length;
+  $("printhead").textContent = `${j.model}, ${j.boomLen} m ${j.boom.replace(/ \(.*/, "").toLowerCase()}${j.jib ? ` + ${j.jibLen} m ${j.jib.toLowerCase()}` : ""}, ${j.cw ? `${j.cw} t` : "full"} counterweight, ${j.carbody ? "no" : "with"} carbody weights${j.hook ? `, hook ${j.hook}` : ""}. ${n} loaded ${n === 1 ? "lorry" : "lorries"}. ${items.length - loaded().size ? `NOT LOADED: ${items.filter(i => !loaded().has(i.key)).map(i => i.name).join(", ")}` : "Everything is loaded."}`;
+  if (focus) [...y.querySelectorAll('.item[data-view="plan"]')].find(e => e.dataset.key === focus)?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- drag and drop (mouse, pen and touch)
+let drag = null;
+addEventListener("pointerdown", e => {
+  if (e.button || drag || lift) return;
+  const el = e.target.closest?.(".part,.item");
+  if (!el) return;
+  const key = el.dataset.key, it = byKey[key], spot = spotOf(key), rot = spot ? spot.rot : startRot(it);
+  const pxmm = ($("yard").querySelector("article>svg")?.getBoundingClientRect().width || 460) / VW;
+  drag = { key, it, rot, id: e.pointerId, sx: e.clientX, sy: e.clientY, px: e.clientX, py: e.clientY, pxmm, live: false, over: null, before: JSON.stringify(plan),
+    gx: along(it, rot) / 2, gy: across(it, rot) / 2, y0: spot?.y ?? null, from: lorryOf(key)?.id ?? null };
+  if (spot) {   // keep hold of the part where it was picked up
+    const r = el.querySelector(".hit").getBoundingClientRect();
+    drag.gx = (e.clientX - r.left) / r.width * along(it, rot);
+    if (el.dataset.view === "plan") drag.gy = (e.clientY - r.top) / r.height * across(it, rot);
+    e.preventDefault();
+  }
+});
+addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.px = e.clientX; drag.py = e.clientY;
+  if (!drag.live) {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+    drag.live = true; sel = drag.key;
+    // Hold every lorry box at its size, so notes that come and go don't move the one being aimed at
+    for (const a of [...$("yard").querySelectorAll("article")].map(el => [el, el.offsetHeight])) a[0].style.height = a[1] + "px";
+    document.body.classList.add("drag");   // after measuring: this clips the boxes, which would shrink them
+    try { document.body.setPointerCapture(drag.id); } catch {}   // the part is redrawn as it moves, so the page holds the pointer
+    requestAnimationFrame(scrollEdges);
+  }
+  moveDrag();
+});
+function moveDrag() {
+  const { it, rot, px, py } = drag, b = across(it, rot);
+  const card = document.elementFromPoint(px, py)?.closest("article"), svg = card?.querySelector(":scope>svg"), was = drag.over;
+  plan.lorries = JSON.parse(drag.before).lorries;   // start from how things were, so a part that made room goes back
+  const l = card && plan.lorries.find(l => l.id === +card.dataset.id);
+  for (const o of plan.lorries) {
+    const gone = o.spots.filter(s => s.key === drag.key);
+    if (gone.length) { o.spots = o.spots.filter(s => s.key !== drag.key); settle(o, gone); }
+  }
+  drag.over = l ? l.id : null;
+  if (l) {
+    const r = svg.getBoundingClientRect(), mm = VW / r.width, others = stack(l.spots, byKey);
+    const cx = (px - r.left) * mm - X0 - drag.gx, cy = (py - r.top) * mm + VTOP;
+    let at;
+    const pair = y => pairUp(l, it, rot, cx, y, others);
+    if (cy > PLAN - 400) { const y = cy - planTop(l) - drag.gy; at = pair(y) || snap(l, it, rot, cx, y, others); }   // over the view from above: free placing
+    else {                                                                               // over the side view: slide along, stay in lane
+      const mid = 2 * b <= deckWidth(l) ? 0 : (deckWidth(l) - b) / 2, lane = l.id === drag.from && drag.y0 !== null ? drag.y0 : mid;
+      at = snap(l, it, rot, cx, lane, others);
+      at = pair(lane) || l.id !== drag.from && clearSpot(l, it, rot, others, at.x) || at;
+    }
+    place(l, drag.key, rot, at);
+  }
+  const c = plan.lorries.find(o => o.id === was); if (c && was !== drag.over) drawCard(c);
+  $("say").textContent = l && drawCard(l) || `${drag.it.name}: ${inTonnes(drag.it.kg)}, ${size(drag.it)}`;
+  if (drag.from !== null && drag.from !== drag.over && was === null) { const f = plan.lorries.find(o => o.id === drag.from); if (f) drawCard(f); }
+  if (was !== drag.over) drawTray();
+  $("side").classList.toggle("drop", !l && drag.from !== null && !!document.elementFromPoint(px, py)?.closest("aside"));
+  const g = $("ghost"), one = drag.it;
+  g.style.display = l ? "none" : "block";
+  if (!l) {
+    if (!g.innerHTML) g.innerHTML = loneArt(one, drag.pxmm);
+    g.style.transform = `translate(${px - one.a / 2 * drag.pxmm}px,${py - (one.kind === "weight" ? one.b : one.h) / 2 * drag.pxmm}px)`;
+  }
+}
+function scrollEdges() {   // scroll the yard when a part is held near its top or bottom
+  if (!drag?.live) return;
+  const y = $("yard"), r = y.getBoundingClientRect(), edge = 50, was = y.scrollTop;
+  if (drag.px > r.left && drag.py > r.bottom - edge) y.scrollTop += 9; else if (drag.px > r.left && drag.py < r.top + edge && drag.py > r.top - 20) y.scrollTop -= 9;
+  if (y.scrollTop !== was) moveDrag();
+  requestAnimationFrame(scrollEdges);
+}
+function endDrag(keep) {
+  const d = drag; if (!d) return;
+  drag = null; document.body.classList.remove("drag"); $("side").classList.remove("drop"); $("ghost").style.display = "none"; $("ghost").innerHTML = "";
+  if (!d.live) {
+    if (!keep) return;
+    sel = d.key; if (d.from !== null) active = d.from; sayText = "";
+    render(); return;
+  }
+  const after = plan; plan = JSON.parse(d.before);
+  // Dropped on empty ground: put it back where it came from. Dropped on the parts list: take it off the lorry.
+  const onTray = document.elementFromPoint(d.px, d.py)?.closest("aside");
+  if (keep && (d.over !== null || onTray)) { if (d.over !== null) active = d.over; change(() => { plan = after; }); }
+  else { refresh(); render(); }
+}
+// Browsers ignore touch-action on parts inside a drawing, so stop the page scrolling when a loaded part is touched
+$("yard").addEventListener("touchstart", e => { if (e.target.closest(".item")) e.preventDefault(); }, { passive: false });
+addEventListener("pointerup", e => { if (drag?.id === e.pointerId) endDrag(true); });
+addEventListener("pointercancel", e => { if (drag?.id === e.pointerId) endDrag(false); });
+addEventListener("blur", () => endDrag(false));
+
+// ---------------------------------------------------------------- moving a whole lorry to another place in the workspace
+let lift = null;
+function moveLorry(id, to) {
+  const from = plan.lorries.findIndex(l => l.id === id); if (from < 0 || to < 0 || to >= plan.lorries.length || to === from) return;
+  active = id;
+  change(() => plan.lorries.splice(to, 0, ...plan.lorries.splice(from, 1)), `Moved: it's now lorry ${to + 1}`);
+}
+$("yard").addEventListener("pointerdown", e => {   // a mouse can grab the whole top strip; a finger uses the dots, so swiping still scrolls
+  const grip = e.target.closest(".grip"), head = e.target.closest(".head");
+  if (e.button || drag || lift || !head || !grip && (e.pointerType !== "mouse" || e.target.closest("select,button"))) return;
+  lift = { id: e.pointerId, lorry: +head.closest("article").dataset.id, sx: e.clientX, sy: e.clientY, px: e.clientX, py: e.clientY, live: false, to: null };
+});
+addEventListener("pointermove", e => {
+  if (!lift || e.pointerId !== lift.id) return;
+  lift.px = e.clientX; lift.py = e.clientY;
+  if (!lift.live) {
+    if (Math.hypot(e.clientX - lift.sx, e.clientY - lift.sy) < 6) return;
+    lift.live = true; document.body.classList.add("lift");
+    const l = plan.lorries.find(l => l.id === lift.lorry), g = $("ghost");
+    g.innerHTML = `<span class="tab">Lorry ${plan.lorries.indexOf(l) + 1}: ${esc(trailer(l).name)}</span>`; g.style.display = "block";
+    try { document.body.setPointerCapture(lift.id); } catch {}
+    requestAnimationFrame(liftScroll);
+  }
+  aimLorry();
+});
+function aimLorry() {   // it takes the place of the lorry nearest the pointer; a bar shows where it will land
+  const cards = [...$("yard").querySelectorAll("article")], from = plan.lorries.findIndex(l => l.id === lift.lorry), { px, py } = lift;
+  const far = el => { const r = el.getBoundingClientRect(); return Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)); };
+  const yard = $("yard").getBoundingClientRect(), inside = px >= yard.left && px <= yard.right && py >= yard.top - 20 && py <= yard.bottom + 20;
+  const to = inside ? cards.map((el, n) => [far(el), n]).sort((m, n) => m[0] - n[0])[0][1] : from;
+  lift.to = to;
+  $("yard").classList.toggle("onecol", cards.length > 1 && Math.abs(cards[0].getBoundingClientRect().left - cards[1].getBoundingClientRect().left) < 5);
+  cards.forEach((el, n) => {
+    el.classList.toggle("lifted", n === from);
+    el.classList.toggle("before", n === to && to < from); el.classList.toggle("behind", n === to && to > from);
+  });
+  $("ghost").style.transform = `translate(${px + 12}px,${py + 12}px)`;
+}
+function liftScroll() {
+  if (!lift?.live) return;
+  const y = $("yard"), r = y.getBoundingClientRect(), was = y.scrollTop;
+  if (lift.py > r.bottom - 60) y.scrollTop += 10; else if (lift.py < r.top + 40) y.scrollTop -= 10;
+  if (y.scrollTop !== was) aimLorry();
+  requestAnimationFrame(liftScroll);
+}
+function dropLorry(keep) {
+  const d = lift; if (!d) return;
+  lift = null; if (!d.live) return;
+  document.body.classList.remove("lift"); $("ghost").style.display = "none"; $("ghost").innerHTML = "";
+  render();
+  if (keep) moveLorry(d.lorry, d.to);
+}
+addEventListener("pointerup", e => { if (lift?.id === e.pointerId) dropLorry(true); });
+addEventListener("pointercancel", e => { if (lift?.id === e.pointerId) dropLorry(false); });
+addEventListener("blur", () => dropLorry(false));
+$("yard").addEventListener("keydown", e => {
+  const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key], card = e.target.closest(".grip")?.closest("article");
+  if (!card || !step || lift) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = +card.dataset.id; moveLorry(id, plan.lorries.findIndex(l => l.id === id) + step);
+  $("yard").querySelector(`[data-id="${id}"] .grip`).focus();
+});
+
+// ---------------------------------------------------------------- buttons and keys
+function loadNext(key) {   // double-click or Enter on a part: first clear space on the chosen lorry
+  const l = plan.lorries.find(l => l.id === active), it = byKey[key]; if (!l || lorryOf(key)) return;
+  const at = clearSpot(l, it, startRot(it), stack(l.spots, byKey)), n = plan.lorries.indexOf(l) + 1;
+  if (!at) return say(`No clear deck space on lorry ${n} for ${it.name}. Drag it on to stack it.`);
+  sel = key;
+  const rot = startRot(it), linked = pairUp(l, it, rot, at.x, at.y, stack(l.spots, byKey));
+  change(() => place(l, key, rot, linked || at), `${it.name} loaded on lorry ${n}`);
+}
+function turn() {
+  const l = sel && lorryOf(sel), s = l && spotOf(sel); if (!s) return;
+  const it = byKey[sel], rot = !s.rot;
+  if (across(it, rot) > deckWidth(l)) return say(`${it.name} is too long to go across the trailer`);
+  const cx = s.x + along(it, s.rot) / 2, cy = s.y + across(it, s.rot) / 2;
+  change(() => Object.assign(s, { rot }, snap(l, it, rot, cx - along(it, rot) / 2, cy - across(it, rot) / 2, stack(l.spots.filter(o => o !== s), byKey))));
+}
+function takeOff() {
+  const l = sel && lorryOf(sel), key = sel;
+  if (l) change(() => { const gone = [spotOf(key)]; l.spots = l.spots.filter(s => !gone.includes(s)); settle(l, gone); });
+  else if (byKey[key]?.custom) change(() => { plan.custom = plan.custom.filter(c => c.key !== key); });
+}
+function addLorry(type) {
+  change(() => { const id = newId(); plan.lorries.push({ id, type, spots: [] }); active = id; });
+  $("yard").scrollTop = $("yard").scrollHeight;
+}
+for (const b of document.querySelectorAll("[data-add]")) b.onclick = () => addLorry(b.dataset.add);
+$("undo").onclick = () => step(past, future);
+$("redo").onclick = () => step(future, past);
+$("clear").onclick = () => change(() => plan.lorries.forEach(l => l.spots = []), "Everything is back in the parts list. Undo brings it back.");
+$("turn").onclick = turn;
+$("back").onclick = takeOff;
+$("print").onclick = () => print();
+$("tray").addEventListener("dblclick", e => { const p = e.target.closest(".part"); if (p) loadNext(p.dataset.key); });
+$("tray").addEventListener("keydown", e => { const p = e.target.closest(".part"); if (p && e.key === "Enter") { e.preventDefault(); loadNext(p.dataset.key); $("tray").querySelector(".part")?.focus(); } });
+$("yard").addEventListener("focusin", e => { const i = e.target.closest(".item"); if (i && !drag && sel !== i.dataset.key) { sel = i.dataset.key; showSel(); } });
+$("yard").addEventListener("click", e => {
+  const b = e.target.closest("[data-remove]"), card = e.target.closest("article");
+  if (card && !e.target.closest(".item,button,select")) { active = +card.dataset.id; sel = null; render(); }   // tap a lorry to choose it
+  if (!b) return;
+  const id = +b.closest("article").dataset.id;
+  change(() => { plan.lorries = plan.lorries.filter(l => l.id !== id); }, "Lorry removed. Its parts are back in the list.");
+});
+$("yard").addEventListener("change", e => {
+  if (!e.target.matches("[data-type]")) return;
+  const l = plan.lorries.find(l => l.id === +e.target.closest("article").dataset.id), type = e.target.value;
+  change(() => { const pairs = pairsOf(l); l.type = type; for (const s of l.spots) { const b = across(byKey[s.key], s.rot), room = deckWidth(l) - b; s.y = room < 0 ? room / 2 : hold(s.y, 0, room); }
+    for (const [p, q] of pairs) {   // keep linked parts touching and in the middle of the new deck
+      const [m, n] = [p, q].map(o => l.spots.find(s => s.key === o.key));
+      m.y = Math.round((deckWidth(l) - p.b - q.b) / 2); n.y = m.y + p.b;
+    } });
+});
+$("setup").addEventListener("change", e => {
+  const was = plan.job.cw;
+  const want = Object.fromEntries(["model", "boom", "boomLen", "jibLen", "cw", "carbody", "hook"].map(k => [k, $(k).value]));
+  if (e.target.id === "boom") want.jibLen = "";   // a fixed jib length means nothing on a luffing boom, and the other way round
+  change(() => { plan.job = choose(want); });
+  if (was && !plan.job.cw && e.target.id === "model") say(`Counterweight is back to full: the ${plan.job.model} has no ${was} t option`);
+});
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && lift) return dropLorry(false);
+  if (e.key === "Escape" && drag) return endDrag(false);
+  if (e.target.matches?.("input,select") || $("dlg").open || drag || lift) return;
+  const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (cmd && k === "z") { e.preventDefault(); return e.shiftKey ? step(future, past) : step(past, future); }
+  if (cmd && k === "y") { e.preventDefault(); return step(future, past); }
+  if (cmd || !sel) return;
+  const l = lorryOf(sel), s = l && spotOf(sel), move = { arrowleft: [-100, 0], arrowright: [100, 0], arrowup: [0, -100], arrowdown: [0, 100] }[k];
+  if (k === "r") turn();
+  else if (k === "delete" || k === "backspace") { e.preventDefault(); takeOff(); }
+  else if (move && s) {
+    e.preventDefault();
+    const it = byKey[sel];
+    change(() => { s.x = holdX(l, along(it, s.rot), s.x + move[0]); s.y = holdY(l, it, across(it, s.rot), s.y + move[1]); });
+  }
+});
+$("zoom").oninput = e => { $("yard").style.setProperty("--card", e.target.value + "px"); try { localStorage.setItem(STORE + "-zoom", e.target.value); } catch {} };
+
+$("own").onclick = () => { $("ownform").reset(); $("dlg").showModal(); };
+$("ocancel").onclick = () => $("dlg").close();
+$("ownform").onsubmit = () => {
+  const mm = id => Math.round($(id).value * 1000), n = 1 + Math.max(0, ...plan.custom.map(c => +c.key.slice(4)));
+  change(() => plan.custom.push({ key: "own#" + n, name: $("oname").value.trim() || "Item", L: mm("oL"), W: mm("oW"), H: mm("oH"), kg: mm("okg") }));
+  $("tray").scrollTop = $("tray").scrollHeight;
+};
+
+// ---------------------------------------------------------------- saving
+function clean(p) {   // accept only what a plan should contain; throws if it isn't one
+  if (!p || !p.job || !Array.isArray(p.lorries)) throw new Error("not a plan");
+  const num = v => { if (!Number.isFinite(v)) throw new Error("bad number"); return v; }, seen = new Set();
+  const { ballast, ...job } = p.job;   // plans saved when there was a single Ballast box
+  return { job: ballast ? { ...job, cw: ballast, carbody: "none" } : job,
+    custom: (p.custom || []).map((c, n) => ({ key: /^own#\d+$/.test(c.key) ? c.key : "own#" + (900 + n), name: String(c.name).slice(0, 60), L: num(c.L), W: num(c.W), H: num(c.H), kg: num(c.kg) })),
+    lorries: p.lorries.map((l, n) => ({ id: n + 1, type: DATA.trailers[l.type] ? l.type : l.semi ? "semi" : "flat", spots: l.spots.filter(s => !seen.has(s.key) && seen.add(s.key)).map(s => ({ key: String(s.key), x: num(s.x), y: num(s.y), rot: !!s.rot })) })) };
+}
+$("save").onclick = () => {
+  const a = document.createElement("a"), j = plan.job;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" }));
+  a.download = `${j.model} ${j.boomLen}m${j.jib ? " + " + j.jibLen + "m jib" : ""} load plan.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("open").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { const p = clean(JSON.parse(await f.text())); change(() => { plan = p; plan.job = choose(plan.job); }, `Opened ${f.name}`); }
+  catch { say("That file isn't a load plan"); }
+};
+
+try { plan = clean(JSON.parse(localStorage.getItem(STORE))); } catch {}
+plan ||= { job: { model: "CKE2500G-2", boom: "Crane boom", boomLen: "30.5", jibLen: "", hook: "35 t" }, custom: [],
+  lorries: ["semi", "low", "flat", "flat"].map((type, n) => ({ id: n + 1, type, spots: [] })) };
+let zoom = "480"; try { zoom = localStorage.getItem(STORE + "-zoom") || zoom; } catch {}
+$("zoom").value = zoom; $("yard").style.setProperty("--card", zoom + "px");
+plan.job = choose(plan.job); refresh(); render();
+}
+</script>
+</body>
+</html>
