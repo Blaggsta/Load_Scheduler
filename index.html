@@ -42,6 +42,7 @@ h2{font-size:17px;margin:0}
 .empty{padding:20px 6px;color:var(--soft)}
 #work{background:var(--yard);display:flex;flex-direction:column}
 .tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line);align-items:center}
+.tools button{padding:0 8px}
 .tools .gap{flex:1}
 .tools label{display:flex;align-items:center;gap:8px}
 input[type=range]{width:90px;margin:0;padding:0;border:0;background:none;accent-color:var(--steel)}
@@ -94,10 +95,20 @@ dialog form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
 dialog .wide{grid-column:1/-1}
 dialog .end{display:flex;justify-content:flex-end;gap:8px}
 #printhead{display:none}
+#sheet{overflow:auto;flex:1;padding:14px}
+#sheet section{background:var(--bg);border-radius:8px;padding:12px 14px;margin:0 auto 14px;max-width:900px}
+#sheet h3{font-size:17px;margin:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px}
+#sheet p{margin:6px 0 0}
+#sheet table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
+#sheet th{font-size:13px;color:var(--soft);font-weight:600}
+#sheet th,#sheet td{text-align:right;padding:5px 0 5px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+#sheet :is(th,td):first-child{width:36px;padding-left:0}#sheet :is(th,td):nth-child(2){text-align:left}#sheet th:nth-child(3){width:190px}#sheet th:nth-child(n+4){width:80px}
+body.listing{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+.listing aside,.listing #yard,.listing [data-add],.listing #clear,.listing .tools label,.listing footer button{display:none}
 @media(max-width:760px){
 body{grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
 header{padding:8px 12px;gap:8px}h1{font-size:18px}.setup{gap:6px!important;flex-basis:100%!important}.setup label{flex:1 1 28%;font-size:13px}
-aside{border-right:0;border-bottom:1px solid var(--line)}.trayhead{padding:6px 12px}
+aside{border-right:0;border-bottom:1px solid var(--line)}.trayhead{padding:6px 12px}.head{flex-wrap:wrap;gap:6px}.head select{flex:1 1 110px}#sheet{padding:8px}#sheet :is(th,td):nth-child(3){display:none}
 #tray{display:flex;gap:8px;overflow:auto hidden;padding:0 12px 8px}.part{flex:0 0 170px;margin:0;touch-action:pan-x}.empty{padding:6px 0}
 .tools{padding:6px 12px;flex-wrap:nowrap;overflow-x:auto}.tools>*{flex:none}.tools .gap,.tools label{display:none}#yard{padding:8px}footer{padding:6px 12px}}
 @media print{
@@ -105,7 +116,8 @@ aside{border-right:0;border-bottom:1px solid var(--line)}.trayhead{padding:6px 1
 html,body{height:auto}body{display:block}header,aside,.tools,footer,#ghost,.head button,dialog{display:none!important}
 #printhead{display:block;font-size:14px;margin-bottom:6px}#work,#yard{display:block;overflow:visible;background:none;padding:0}
 #yard{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px}article{break-inside:avoid;border:1px solid #999!important}
-.head select{border:0;appearance:none;background:none;padding:0}}
+.head select{border:0;appearance:none;background:none;padding:0}
+body.listing{display:block}.listing #yard{display:none!important}#sheet{overflow:visible;padding:0}#sheet section{max-width:none;padding:0;break-inside:avoid}#sheet .left{display:none}#sheet :is(th,td):nth-child(3){display:table-cell}}
 </style>
 </head>
 <body>
@@ -134,6 +146,7 @@ html,body{height:auto}body{display:block}header,aside,.tools,footer,#ghost,.head
 <button id="undo" type="button">Undo</button>
 <button id="redo" type="button">Redo</button>
 <button id="clear" type="button">Unload all</button>
+<button id="list" type="button">Load list</button>
 <span class="gap"></span>
 <label>Zoom<input id="zoom" type="range" min="340" max="1300" step="20"></label>
 <button id="save" type="button">Save file</button>
@@ -143,6 +156,7 @@ html,body{height:auto}body{display:block}header,aside,.tools,footer,#ghost,.head
 </div>
 <div id="printhead"></div>
 <div id="yard"></div>
+<div id="sheet" hidden></div>
 </div>
 <footer><span id="say" role="status"></span><button id="turn" type="button">Turn 90°</button><button id="back" type="button">Take off lorry</button></footer>
 <div id="ghost"></div>
@@ -626,7 +640,7 @@ function cardInner(l, n) {
   const placed = stack(l.spots, byKey), c = check(l, placed), tr = trailer(l), pc = c.limit ? Math.round(c.kg / c.limit * 100) : 0;
   const count = new Map(); for (const s of l.spots) count.set(byKey[s.key].name, (count.get(byKey[s.key].name) || 0) + 1);
   return { say: [...c.notes, ...c.over].join(". "), heavy: c.limit && c.kg > c.limit, html: `<div class="head"><button type="button" class="grip" title="Drag to move this lorry" aria-label="Move lorry ${n + 1}: drag it, or use the arrow keys"><svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor">${[3, 10, 17].map(y => `<circle cx="2" cy="${y}" r="2"/><circle cx="10" cy="${y}" r="2"/>`).join("")}</svg></button><h3>Lorry ${n + 1}</h3><select data-type aria-label="Trailer for lorry ${n + 1}">${Object.entries(DATA.trailers).map(([k, v]) => `<option value="${k}"${k === l.type ? " selected" : ""}>${v[0]}</option>`).join("")}</select>
-<span class="kg">${inTonnes(c.kg)}</span><button type="button" data-remove aria-label="Remove lorry ${n + 1}">Remove</button></div>
+<span class="kg">${inTonnes(c.kg)}</span><button type="button" data-unload${l.spots.length ? "" : " disabled"} aria-label="Unload everything from lorry ${n + 1}">Unload</button><button type="button" data-remove aria-label="Remove lorry ${n + 1}">Remove</button></div>
 <svg viewBox="0 ${VTOP} ${VW} ${VH - VTOP}" role="group" aria-label="Lorry ${n + 1}, side view and view from above">${drawLorry(l, placed, c, drag?.key)}</svg>
 ${c.limit ? `<div class="bar"><i style="width:${Math.min(100, pc)}%"></i></div>` : ""}
 <div class="meta">${c.limit ? `<span>${pc}% of ${c.limit / 1000} t</span>` : ""}<span>Deck ${tr.len / 1000} × ${tr.width / 1000} m${tr.estimate ? " (estimate)" : ""}</span>${c.kg ? `<span>Load ${inMetres(c.height)} high</span><span>Centre of weight ${inMetres(c.centre)} from front</span>` : ""}</div>
@@ -650,12 +664,27 @@ function drawTray() {
   const kg = sum(items.filter(i => !on.has(i.key)), i => i.kg);
   $("left").textContent = `${items.length - on.size} of ${items.length} left, ${inTonnes(kg)}`;
 }
+const listing = () => document.body.classList.contains("listing");
+function drawList() {   // the same plan as plain tables: each lorry and what is on it, then anything left over
+  const table = its => {
+    const groups = new Map(); for (const i of its) groups.set(i.code, [...(groups.get(i.code) || []), i]);
+    return `<table><thead><tr><th>Qty</th><th>Item</th><th>Size (L × W × H)</th><th>Each</th><th>Total</th></tr></thead><tbody>${[...groups.values()].map(g =>
+      `<tr><td>${g.length}</td><td>${esc(g[0].name)}</td><td>${size(g[0])}</td><td>${inTonnes(g[0].kg)}</td><td>${inTonnes(sum(g, i => i.kg))}</td></tr>`).join("")}</tbody></table>`;
+  };
+  const on = loaded(), left = items.filter(i => !on.has(i.key));
+  $("sheet").innerHTML = plan.lorries.map((l, n) => {
+    const c = check(l, stack(l.spots, byKey)), keys = new Set(l.spots.map(s => s.key));
+    return `<section><h3><span>Lorry ${n + 1}: ${esc(trailer(l).name)}</span><span>${inTonnes(c.kg)}${c.limit ? ` of ${inTonnes(c.limit)}` : ""}</span></h3>
+${keys.size ? table(items.filter(i => keys.has(i.key))) : "<p>Nothing loaded</p>"}
+${c.notes.map(x => `<p class="note">${esc(x)}</p>`).join("")}${c.over.map(x => `<p class="note near">${esc(x)}</p>`).join("")}${c.info.map(x => `<p class="note info">${esc(x)}</p>`).join("")}</section>`;
+  }).join("") + (left.length ? `<section class="left"><h3><span>Not loaded</span><span>${inTonnes(sum(left, i => i.kg))}</span></h3>${table(left)}</section>` : "");
+}
 function showSel() {
   const l = sel && lorryOf(sel), i = sel && byKey[sel];
   $("turn").disabled = $("back").disabled = !l;
   $("back").textContent = "Take off lorry";
   if (i?.custom && !l) { $("back").disabled = false; $("back").textContent = "Delete item"; }
-  $("say").textContent = sayText || (i ? `${i.name}: ${inTonnes(i.kg)}, ${size(i)}` : "Drag a part onto a trailer. The lower drawing is the trailer from above.");
+  $("say").textContent = sayText || (i ? `${i.name}: ${inTonnes(i.kg)}, ${size(i)}` : listing() ? "Use Drawings to go back and move parts." : "Drag a part onto a trailer. The lower drawing is the trailer from above.");
 }
 function render() {
   const y = $("yard"), top = y.scrollTop, focus = document.activeElement?.closest?.(".item")?.dataset.key;
@@ -663,7 +692,7 @@ function render() {
   y.innerHTML = plan.lorries.map(l => `<article data-id="${l.id}"></article>`).join("") || `<p>No lorries yet. Add a trailer to start.</p>`;
   plan.lorries.forEach(drawCard); y.scrollTop = top;
   $("nochart").hidden = hasChart(plan.job);
-  drawTray(); sayText = ""; showSel();
+  drawTray(); drawList(); sayText = ""; showSel();
   $("undo").disabled = !past.length; $("redo").disabled = !future.length; $("clear").disabled = !loaded().size;
   const j = plan.job, n = plan.lorries.filter(l => l.spots.length).length;
   $("printhead").textContent = `${j.model}, ${j.boomLen} m ${j.boom.replace(/ \(.*/, "").toLowerCase()}${j.jib ? ` + ${j.jibLen} m ${j.jib.toLowerCase()}` : ""}, ${j.cw ? `${j.cw} t` : "full"} counterweight, ${j.carbody ? "no" : "with"} carbody weights${j.hook ? `, hook ${j.hook}` : ""}. ${n} loaded ${n === 1 ? "lorry" : "lorries"}. ${items.length - loaded().size ? `NOT LOADED: ${items.filter(i => !loaded().has(i.key)).map(i => i.name).join(", ")}` : "Everything is loaded."}`;
@@ -857,6 +886,13 @@ $("redo").onclick = () => step(future, past);
 $("clear").onclick = () => change(() => plan.lorries.forEach(l => l.spots = []), "Everything is back in the parts list. Undo brings it back.");
 $("turn").onclick = turn;
 $("back").onclick = takeOff;
+let yardTop = 0;
+$("list").onclick = () => {
+  if (!listing()) yardTop = $("yard").scrollTop;
+  const on = document.body.classList.toggle("listing");
+  $("sheet").hidden = !on; $("list").textContent = on ? "Drawings" : "Load list";
+  sel = null; render(); if (!on) $("yard").scrollTop = yardTop;   // nothing stays selected, so Delete can't remove a part you can't see
+};
 $("print").onclick = () => print();
 $("tray").addEventListener("dblclick", e => { const p = e.target.closest(".part"); if (p) loadNext(p.dataset.key); });
 $("tray").addEventListener("keydown", e => { const p = e.target.closest(".part"); if (p && e.key === "Enter") { e.preventDefault(); loadNext(p.dataset.key); $("tray").querySelector(".part")?.focus(); } });
@@ -864,6 +900,12 @@ $("yard").addEventListener("focusin", e => { const i = e.target.closest(".item")
 $("yard").addEventListener("click", e => {
   const b = e.target.closest("[data-remove]"), card = e.target.closest("article");
   if (card && !e.target.closest(".item,button,select")) { active = +card.dataset.id; sel = null; render(); }   // tap a lorry to choose it
+  if (e.target.closest("[data-unload]")) {
+    const l = plan.lorries.find(l => l.id === +card.dataset.id);
+    active = l.id; sel = null;
+    change(() => { l.spots = []; }, `Lorry ${plan.lorries.indexOf(l) + 1} unloaded. Its parts are back in the list.`);
+    return;
+  }
   if (!b) return;
   const id = +b.closest("article").dataset.id;
   change(() => { plan.lorries = plan.lorries.filter(l => l.id !== id); }, "Lorry removed. Its parts are back in the list.");
